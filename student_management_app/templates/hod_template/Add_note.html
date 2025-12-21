@@ -1,0 +1,294 @@
+{% extends 'hod_template/base_template.html' %}
+{% block page_title %}
+Bienvenue! Ajouter les Notes de {{ classe.classe_name }}
+{% endblock page_title %}
+{% block main_content %}
+
+<section class="content">
+    <div class="container-fluid">
+        <!-- Messages et notifications -->
+        <div class="form-group">
+            <script>
+                {% if messages %}
+                  {% for message in messages %}
+                    {% if message.tags == 'error' %}
+                    toastr.error("{{ message }}");
+                    {% endif %}
+                    {% if message.tags == 'success' %}
+                    toastr.success("{{ message }}");
+                    {% endif %}
+                  {% endfor %}
+                {% endif %}
+            </script>
+        </div>
+        
+        <div class="form-group">
+          {% if messages %}
+            {% for message in messages %}
+            {% if message.tags == 'error' %}
+            <div class="alert alert-danger" style="margin-top:10px">{{ message }}</div>
+            {% endif %}
+            {% if message.tags == 'success' %}
+            <div class="alert alert-success" style="margin-top:10px">{{ message }}</div>
+            {% endif %}
+            {% endfor %}
+          {% endif %}
+        </div>
+
+        <!-- Sélection du trimestre -->
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card card-info">
+                    <div class="card-header">
+                        <h3 class="card-title">Sélection du Trimestre</h3>
+                    </div>
+                    <div class="card-body">
+                        <form method="get" action="" id="trimestreForm">
+                            <div class="form-group">
+                                <label for="trimestre">Choisir le trimestre</label>
+                                <select class="form-control" name="trimestre" id="trimestre" required onchange="document.getElementById('trimestreForm').submit();">
+                                    <option value="">-- Sélectionnez un trimestre --</option>
+                                    {% for trimestre in trimestres %}
+                                        <option value="{{ trimestre.id }}" 
+                                            {% if trimestre.id|stringformat:"s" == request.GET.trimestre %}selected{% endif %}>
+                                            {{ trimestre.periode_name }}
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        {% if request.GET.trimestre %}
+        <!-- Formulaire d'ajout des notes -->
+        <div class="row">
+            <div class="col-12">
+                <div class="card card-primary">
+                    <div class="card-header">
+                        <h3 class="card-title">Ajouter Notes de {{ classe.classe_name }} - Trimestre {{ selected_trimestre.periode_name }}</h3>
+                    </div>
+                    <div class="card-body">
+                        <form method="post" action="" enctype="multipart/form-data" role="form" id="noteForm">
+                            {% csrf_token %}
+                            <input type="hidden" name="trimestre" value="{{ request.GET.trimestre }}">
+                            
+                            <!-- Informations de base -->
+                            <div class="row">
+                                <div class="col-sm-3">
+                                    <div class="form-group">
+                                        <label for="id_classe">Classe</label>
+                                        <input type="text" class="form-control" id="id_classe" name="classe" value="{{ classe.classe_name }}" readonly>
+                                    </div>
+                                </div>
+                                <div class="col-sm-3">
+                                    <div class="form-group">
+                                        <label for="matiere">Matière</label>
+                                        <select class="form-control" name="matiere" id="matiere" required>
+                                            <option value="">-- Sélectionnez une matière --</option>
+                                            {% for matiere in matieres %}
+                                                <option value="{{ matiere.id }}">{{ matiere.matiere_name }}</option>
+                                            {% endfor %}
+                                        </select>
+                                    </div>
+                                </div>
+                                <div class="col-sm-3">
+                                    <div class="form-group">
+                                        <label for="numero_matiere">Numéro de la Matière</label>
+                                        <input class="form-control" placeholder="Entrez le numéro..." type="number" id="numero_matiere" name="numero_matiere" min="1" required>
+                                    </div>
+                                </div>
+                                <div class="col-sm-3">
+                                    <div class="form-group">
+                                        <label>Trimestre sélectionné</label>
+                                        <input type="text" class="form-control" value="{{ selected_trimestre.periode_name }}" readonly>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <!-- État des matières -->
+                            <div class="row">
+                                <div class="col-sm-12">
+                                    <div class="card card-secondary">
+                                        <div class="card-header">
+                                            <h3 class="card-title">État des notes par matière</h3>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="form-group">
+                                                <label>Matières avec notes existantes pour ce trimestre</label>
+                                                <div class="row">
+                                                    {% for matiere in matieres %}
+                                                        <div class="col-md-4 col-sm-6">
+                                                            <div class="form-check">
+                                                                <input class="form-check-input" type="checkbox" disabled 
+                                                                    {% if matiere.possede_deja_notes %}checked{% endif %}>
+                                                                <label class="form-check-label {% if matiere.possede_deja_notes %}text-success{% else %}text-muted{% endif %}">
+                                                                    <i class="fas {% if matiere.possede_deja_notes %}fa-check-circle{% else %}fa-circle{% endif %}"></i>
+                                                                    {{ matiere.matiere_name }}
+                                                                </label>
+                                                            </div>
+                                                        </div>
+                                                    {% endfor %}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <hr>
+
+                            <!-- Tableau des élèves -->
+                            <div class="row">
+                                <div class="col-sm-12">
+                                    <div class="card card-success">
+                                        <div class="card-header">
+                                            <h3 class="card-title">Saisie des notes</h3>
+                                        </div>
+                                        <div class="card-body">
+                                            <div class="table-responsive">
+                                                <table id="elevesTable" class="table table-bordered table-striped">
+                                                    <thead>
+                                                        <tr>
+                                                            <th>Élève</th>
+                                                            <th>Évaluations de Classe</th>
+                                                            <th>Devoir</th>
+                                                            <th>Composition</th>
+                                                        </tr>
+                                                    </thead>
+                                                    <tbody>
+                                                        {% for eleve in eleves %}
+                                                        <tr>
+                                                            <td>
+                                                                <strong>{{ eleve.admin.first_name }} {{ eleve.admin.last_name }}</strong>
+                                                                {% if eleve.aptitude_sport == "Inapte" %}
+                                                                    <span class="badge badge-warning inapte-label" style="display:none;">INAPTE</span>
+                                                                {% endif %}
+                                                            </td>
+                                                            <td>
+                                                                {% if eleve.aptitude_sport == "Inapte" %}
+                                                                    <span class="badge badge-warning inapte-label" style="display:none;">INAPTE</span>
+                                                                {% else %}
+                                                                    <input type="number" step="0.01" id="evaluation_classe_{{ eleve.id }}" 
+                                                                           name="evaluation_classe_{{ eleve.id }}" required max="20" min="0"
+                                                                           class="form-control" placeholder="0-20">
+                                                                {% endif %}
+                                                            </td>
+                                                            <td>
+                                                                <input type="number" step="0.01" id="devoir_{{ eleve.id }}" 
+                                                                       name="devoir_{{ eleve.id }}" required max="20" min="0"
+                                                                       class="form-control" placeholder="0-20">
+                                                            </td>
+                                                            <td>
+                                                                <input type="number" step="0.01" id="composition_{{ eleve.id }}" 
+                                                                       name="composition_{{ eleve.id }}" required max="20" min="0"
+                                                                       class="form-control" placeholder="0-20">
+                                                            </td>
+                                                        </tr>
+                                                        {% endfor %}
+                                                    </tbody>
+                                                </table>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row mt-3">
+                                <div class="col-sm-12 text-center">
+                                    <button type="submit" class="btn btn-primary btn-lg">
+                                        <i class="fas fa-save"></i> Enregistrer les notes
+                                    </button>
+                                    <button type="reset" class="btn btn-secondary btn-lg">
+                                        <i class="fas fa-undo"></i> Réinitialiser
+                                    </button>
+                                </div>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% else %}
+        <!-- Message si aucun trimestre sélectionné -->
+        <div class="row">
+            <div class="col-md-12">
+                <div class="card card-warning">
+                    <div class="card-header">
+                        <h3 class="card-title">Action requise</h3>
+                    </div>
+                    <div class="card-body text-center">
+                        <p class="lead">Veuillez sélectionner un trimestre pour commencer la saisie des notes.</p>
+                        <i class="fas fa-arrow-up fa-2x text-muted"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        const matiereSelect = document.getElementById('matiere');
+        
+        if (matiereSelect) {
+            matiereSelect.addEventListener('change', function() {
+                const selectedMatiere = this.options[this.selectedIndex].text;
+                const inapteLabels = document.querySelectorAll('.inapte-label');
+                
+                if (selectedMatiere === 'EPS') {
+                    inapteLabels.forEach(function(label) {
+                        label.style.display = 'inline-block';
+                    });
+                } else {
+                    inapteLabels.forEach(function(label) {
+                        label.style.display = 'none';
+                    });
+                }
+            });
+        }
+
+        // Validation des notes
+        const noteForm = document.getElementById('noteForm');
+        if (noteForm) {
+            noteForm.addEventListener('submit', function(e) {
+                const inputs = this.querySelectorAll('input[type="number"]');
+                let isValid = true;
+                
+                inputs.forEach(function(input) {
+                    if (input.value) {
+                        const value = parseFloat(input.value);
+                        if (value < 0 || value > 20) {
+                            isValid = false;
+                            input.classList.add('is-invalid');
+                        } else {
+                            input.classList.remove('is-invalid');
+                        }
+                    }
+                });
+                
+                if (!isValid) {
+                    e.preventDefault();
+                    toastr.error('Les notes doivent être comprises entre 0 et 20.');
+                }
+            });
+        }
+    });
+</script>
+
+<style>
+    .inapte-label {
+        margin-left: 10px;
+    }
+    .form-control:readonly {
+        background-color: #f8f9fa;
+    }
+    .table th {
+        background-color: #f8f9fa;
+    }
+</style>
+
+{% endblock main_content %}

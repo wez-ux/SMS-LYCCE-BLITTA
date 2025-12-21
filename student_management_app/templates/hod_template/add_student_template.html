@@ -1,0 +1,527 @@
+{% extends 'hod_template/base_template.html' %}
+{% load static %}
+{% block page_title %}
+Add Student
+{% endblock page_title %}
+{% block main_content %}
+    <!-- Main content -->
+    <section class="content">
+        <div class="container-fluid">
+            <div class="row justify-content-center">
+                <div class="col-lg-10 col-md-12">
+                    
+                    <!-- Alert moderne pour les identifiants générés -->
+                    {% if generated_credentials %}
+                    <div class="modern-alert success fade show">
+                        <div class="alert-content">
+                            <div class="alert-icon">
+                                <i class="fas fa-check-circle"></i>
+                            </div>
+                            <div class="alert-body">
+                                <h4>Student Created Successfully!</h4>
+                                <div class="credentials-grid">
+                                    <div class="credential-item">
+                                        <span class="credential-label">Email:</span>
+                                        <span class="credential-value" id="emailValue">{{ generated_credentials.email }}</span>
+                                        <button class="btn-copy" onclick="copyToClipboard('{{ generated_credentials.email }}')">
+                                            <i class="fas fa-copy"></i>
+                                        </button>
+                                    </div>
+                                    <div class="credential-item">
+                                        <span class="credential-label">Password:</span>
+                                        <span class="credential-value" id="passwordValue">{{ generated_credentials.password }}</span>
+                                        <button class="btn-copy" onclick="copyToClipboard('{{ generated_credentials.password }}')">
+                                            <i class="fas fa-copy"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                            <button type="button" class="alert-close" data-dismiss="alert">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+                    </div>
+                    {% endif %}
+
+                    <!-- Messages Django modernisés -->
+                    {% if messages %}
+                        {% for message in messages %}
+                        <div class="modern-alert {{ message.tags }} fade show">
+                            <div class="alert-content">
+                                <div class="alert-icon">
+                                    <i class="fas fa-{% if message.tags == 'error' %}exclamation-circle{% else %}info-circle{% endif %}"></i>
+                                </div>
+                                <div class="alert-body">
+                                    {{ message }}
+                                </div>
+                                <button type="button" class="alert-close" data-dismiss="alert">
+                                    <i class="fas fa-times"></i>
+                                </button>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    {% endif %}
+
+                    <!-- Carte principale avec design moderne -->
+                    <div class="modern-card">
+                        <div class="card-header-gradient">
+                            <div class="header-content">
+                                <div class="header-icon">
+                                    <i class="fas fa-user-graduate"></i>
+                                </div>
+                                <div class="header-text">
+                                    <h3>Create New Student</h3>
+                                    <p>Add a new student to the system</p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="card-body">
+                            <!-- Bannière d'information compacte -->
+                            <div class="info-banner">
+                                <div class="info-icon">
+                                    <i class="fas fa-magic"></i>
+                                </div>
+                                <div class="info-text">
+                                    <h5>Auto-Generated Credentials</h5>
+                                    <p>Email and password will be automatically created based on student information.</p>
+                                </div>
+                            </div>
+
+                            <!-- Formulaire compact -->
+                            <div class="form-container">
+                                {% url 'add_student_save' as action_path %}
+                                {% include 'hod_template/form_template.html' with messages=messages form=form action_path=action_path button_text="Create Student Account" %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+    <!-- /.content -->
+{% endblock main_content %}
+
+{% block custom_js %}
+<script>
+    $(document).ready(function(){
+        // Animation des champs du formulaire
+        $('.form-control').focus(function() {
+            $(this).parent().addClass('focused');
+        }).blur(function() {
+            if (!$(this).val()) {
+                $(this).parent().removeClass('focused');
+            }
+        });
+
+        // Animation de soumission du formulaire
+        $('form').on('submit', function() {
+            $('button[type="submit"]').html('<i class="fas fa-spinner fa-spin"></i> Creating...').prop('disabled', true);
+            $('.modern-card').addClass('submitting');
+        });
+
+        // Fonction pour copier les identifiants
+        window.copyToClipboard = function(text) {
+            navigator.clipboard.writeText(text).then(function() {
+                // Feedback visuel
+                event.target.innerHTML = '<i class="fas fa-check"></i>';
+                setTimeout(function() {
+                    event.target.innerHTML = '<i class="fas fa-copy"></i>';
+                }, 2000);
+            });
+        }
+
+        // Animation pour les alertes
+        $('.alert-close').click(function() {
+            $(this).closest('.modern-alert').fadeOut(300, function() {
+                $(this).remove();
+            });
+        });
+    });
+</script>
+
+<style>
+:root {
+    --primary-gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    --success-gradient: linear-gradient(135deg, #4ecdc4 0%, #44a08d 100%);
+    --danger-gradient: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+    --shadow-soft: 0 2px 12px rgba(0, 0, 0, 0.08);
+    --shadow-medium: 0 4px 20px rgba(0, 0, 0, 0.12);
+}
+
+/* Carte moderne compacte */
+.modern-card {
+    background: white;
+    border-radius: 16px;
+    box-shadow: var(--shadow-soft);
+    overflow: hidden;
+    transition: all 0.3s ease;
+    border: none;
+    margin-bottom: 1rem;
+}
+
+.modern-card:hover {
+    box-shadow: var(--shadow-medium);
+}
+
+.modern-card.submitting {
+    opacity: 0.7;
+}
+
+/* En-tête de carte compact */
+.card-header-gradient {
+    background: var(--primary-gradient);
+    padding: 1.5rem 2rem;
+    color: white;
+}
+
+.header-content {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+}
+
+.header-icon {
+    font-size: 2rem;
+    opacity: 0.9;
+}
+
+.header-text h3 {
+    margin: 0;
+    font-weight: 700;
+    font-size: 1.5rem;
+}
+
+.header-text p {
+    margin: 0.25rem 0 0 0;
+    opacity: 0.9;
+    font-size: 0.9rem;
+}
+
+/* Corps de carte compact */
+.card-body {
+    padding: 2rem;
+}
+
+/* Bannière d'information compacte */
+.info-banner {
+    background: linear-gradient(135deg, #f8f9ff 0%, #f0f4ff 100%);
+    border: 1px solid #e3e8ff;
+    border-radius: 12px;
+    padding: 1rem 1.25rem;
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.info-icon {
+    font-size: 1.25rem;
+    color: #667eea;
+    flex-shrink: 0;
+}
+
+.info-text h5 {
+    margin: 0 0 0.25rem 0;
+    color: #2d3748;
+    font-weight: 600;
+    font-size: 0.95rem;
+}
+
+.info-text p {
+    margin: 0;
+    color: #718096;
+    font-size: 0.85rem;
+    line-height: 1.4;
+}
+
+/* Alertes modernes compactes */
+.modern-alert {
+    border-radius: 12px;
+    margin-bottom: 1rem;
+    box-shadow: var(--shadow-soft);
+    border: none;
+}
+
+.modern-alert.success {
+    background: var(--success-gradient);
+    color: white;
+}
+
+.modern-alert.error {
+    background: var(--danger-gradient);
+    color: white;
+}
+
+.modern-alert.info {
+    background: var(--primary-gradient);
+    color: white;
+}
+
+.alert-content {
+    display: flex;
+    align-items: flex-start;
+    padding: 1rem 1.25rem;
+    position: relative;
+}
+
+.alert-icon {
+    font-size: 1.25rem;
+    margin-right: 0.75rem;
+    opacity: 0.9;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.alert-body {
+    flex: 1;
+    padding-right: 0.5rem;
+}
+
+.alert-body h4 {
+    margin: 0 0 0.75rem 0;
+    font-weight: 600;
+    font-size: 1.1rem;
+}
+
+.alert-close {
+    background: none;
+    border: none;
+    color: white;
+    opacity: 0.8;
+    cursor: pointer;
+    padding: 0.25rem;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+    flex-shrink: 0;
+    margin-top: 0.1rem;
+}
+
+.alert-close:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.2);
+}
+
+/* Grille des identifiants compacte */
+.credentials-grid {
+    display: grid;
+    gap: 0.75rem;
+}
+
+.credential-item {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.75rem;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 8px;
+    backdrop-filter: blur(10px);
+}
+
+.credential-label {
+    font-weight: 600;
+    min-width: 70px;
+    font-size: 0.9rem;
+}
+
+.credential-value {
+    flex: 1;
+    font-family: 'Courier New', monospace;
+    background: rgba(255, 255, 255, 0.2);
+    padding: 0.4rem 0.75rem;
+    border-radius: 6px;
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    font-size: 0.85rem;
+}
+
+.btn-copy {
+    background: rgba(255, 255, 255, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.3);
+    color: white;
+    padding: 0.4rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    flex-shrink: 0;
+    width: 32px;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.btn-copy:hover {
+    background: rgba(255, 255, 255, 0.3);
+}
+
+/* Styles de formulaire compacts */
+.form-container {
+    margin-top: 1rem;
+}
+
+.form-group {
+    margin-bottom: 1rem;
+    position: relative;
+}
+
+.form-control {
+    border: 2px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 0.75rem 0.75rem 0.75rem 2.5rem;
+    font-size: 0.9rem;
+    transition: all 0.3s ease;
+    background: #f8fafc;
+    height: auto;
+    min-height: 48px;
+}
+
+.form-control:focus {
+    border-color: #667eea;
+    box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    background: white;
+}
+
+.form-control.focused {
+    border-color: #667eea;
+    background: white;
+}
+
+.input-group {
+    position: relative;
+}
+
+.input-group .fas {
+    position: absolute;
+    left: 0.875rem;
+    top: 50%;
+    transform: translateY(-50%);
+    z-index: 3;
+    color: #a0aec0;
+    transition: all 0.3s ease;
+    font-size: 0.9rem;
+}
+
+.form-control:focus + .fas {
+    color: #667eea;
+}
+
+/* Labels des champs */
+label {
+    font-weight: 600;
+    color: #2d3748;
+    margin-bottom: 0.4rem;
+    font-size: 0.9rem;
+    display: block;
+}
+
+/* Bouton de soumission compact */
+.btn-primary {
+    background: var(--primary-gradient);
+    border: none;
+    border-radius: 10px;
+    padding: 0.875rem 2rem;
+    font-weight: 600;
+    font-size: 0.95rem;
+    transition: all 0.3s ease;
+    box-shadow: 0 2px 10px rgba(102, 126, 234, 0.3);
+    margin-top: 0.5rem;
+    width: 100%;
+}
+
+.btn-primary:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.4);
+}
+
+.btn-primary:active {
+    transform: translateY(0);
+}
+
+/* Ajustements pour les selects et file inputs */
+select.form-control,
+input[type="file"].form-control {
+    padding-left: 2.5rem;
+}
+
+/* Responsive compact */
+@media (max-width: 768px) {
+    .card-body {
+        padding: 1.5rem;
+    }
+    
+    .card-header-gradient {
+        padding: 1.25rem 1.5rem;
+    }
+    
+    .header-content {
+        flex-direction: row;
+        text-align: left;
+        gap: 0.75rem;
+    }
+    
+    .header-icon {
+        font-size: 1.75rem;
+    }
+    
+    .header-text h3 {
+        font-size: 1.3rem;
+    }
+    
+    .info-banner {
+        flex-direction: row;
+        text-align: left;
+        padding: 0.875rem 1rem;
+    }
+    
+    .info-icon {
+        font-size: 1.1rem;
+    }
+    
+    .credentials-grid {
+        grid-template-columns: 1fr;
+    }
+    
+    .alert-content {
+        padding: 0.875rem 1rem;
+    }
+    
+    .form-control {
+        padding: 0.625rem 0.625rem 0.625rem 2.25rem;
+        min-height: 44px;
+    }
+    
+    .input-group .fas {
+        left: 0.75rem;
+    }
+}
+
+@media (max-width: 576px) {
+    .card-body {
+        padding: 1.25rem;
+    }
+    
+    .header-content {
+        flex-direction: column;
+        text-align: center;
+        gap: 0.5rem;
+    }
+    
+    .info-banner {
+        flex-direction: column;
+        text-align: center;
+        gap: 0.5rem;
+    }
+    
+    .credential-item {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 0.5rem;
+        text-align: center;
+    }
+    
+    .credential-label {
+        min-width: auto;
+    }
+}
+</style>
+{% endblock custom_js %}
