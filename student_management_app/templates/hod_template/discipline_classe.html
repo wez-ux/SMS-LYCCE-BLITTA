@@ -1,0 +1,1005 @@
+{% extends 'hod_template/base_template.html' %}
+{% load static %}
+{% load custom_filters %}
+
+{% block page_title %}
+Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_name }}
+{% endblock page_title %}
+
+{% block page_header %}
+<div class="page-header">
+    <nav aria-label="breadcrumb" class="breadcrumb-nav">
+        <ol class="breadcrumb">
+            <li class="breadcrumb-item">
+                <a href="{% url 'dashboard' %}">
+                    <i class="fas fa-home"></i> Accueil
+                </a>
+            </li>
+            <li class="breadcrumb-item">
+                <a href="{% url 'selection_classe_discipline' %}">
+                    <i class="fas fa-clipboard-list"></i> Discipline
+                </a>
+            </li>
+            <li class="breadcrumb-item active" aria-current="page">
+                {{ classe.classe_name }} - {{ trimestre.periode_name }}
+            </li>
+        </ol>
+    </nav>
+    
+    <div class="header-content">
+        <h1 class="page-title">
+            <i class="fas fa-graduation-cap"></i>
+            Gestion des Appréciations Disciplinaires
+        </h1>
+        <div class="header-subtitle">
+            <span class="badge badge-class">{{ classe.classe_name }}</span>
+            <span class="badge badge-trimestre">{{ trimestre.periode_name }}</span>
+            <span class="student-count">{{ eleves|length }} élève{{ eleves|length|pluralize }}</span>
+        </div>
+    </div>
+</div>
+{% endblock page_header %}
+
+{% block main_content %}
+<div class="discipline-management">
+    <div class="management-header">
+        <div class="header-stats">
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-award"></i>
+                </div>
+                <div class="stat-content">
+                    <h3>Distinctions</h3>
+                    <p>Tableau d'Honneur, Félicitations, Encouragements</p>
+                </div>
+            </div>
+            
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-exclamation-triangle"></i>
+                </div>
+                <div class="stat-content">
+                    <h3>Avertissements</h3>
+                    <p>Absences, Retards, Travail, Discipline</p>
+                </div>
+            </div>
+            
+            <div class="stat-card">
+                <div class="stat-icon">
+                    <i class="fas fa-comment-alt"></i>
+                </div>
+                <div class="stat-content">
+                    <h3>Observations</h3>
+                    <p>Remarques pour le conseil de classe</p>
+                </div>
+            </div>
+        </div>
+        
+        <div class="form-actions-top">
+            <button type="button" class="btn btn-secondary" id="toggle-help">
+                <i class="fas fa-question-circle"></i> Aide
+            </button>
+            <button type="button" class="btn btn-export" id="export-btn">
+                <i class="fas fa-download"></i> Exporter
+            </button>
+        </div>
+    </div>
+    
+    <div class="help-section" id="help-section" style="display: none;">
+        <div class="help-card">
+            <h4><i class="fas fa-info-circle"></i> Guide d'utilisation</h4>
+            <ul class="help-list">
+                <li><strong>Distinctions :</strong> Cochez les cases appropriées pour les récompenses</li>
+                <li><strong>Avertissements :</strong> Indiquez le nombre d'absences/retards ou cochez les cas spécifiques</li>
+                <li><strong>Blâmes :</strong> À utiliser pour les cas plus graves</li>
+                <li><strong>Observations :</strong> Saisissez des remarques constructives pour le conseil</li>
+                <li><strong>Sauvegarde automatique :</strong> Vos modifications sont sauvegardées localement</li>
+            </ul>
+        </div>
+    </div>
+    
+    <div class="table-container">
+        <form method="post" id="discipline-form">
+            {% csrf_token %}
+            
+            <table class="discipline-table">
+                <thead class="table-header">
+                    <tr>
+                        <th class="student-col">Élève</th>
+                        <th colspan="1">Absences</th>
+                        <th colspan="1">Retards</th>
+                        <th colspan="3" class="text-center distinction-col">Distinctions</th>
+                        <th colspan="4" class="text-center avert-col">Avertissements</th>
+                        <th colspan="2" class="text-center blame-col">Blâmes</th>
+                    </tr>
+                    <tr class="sub-header">
+                        <th></th>
+                        <th class="text-center">Absences</th>
+                        <th class="text-center">Retards</th>
+                        <th class="text-center">Honneur</th>
+                        <th class="text-center">Félicit.</th>
+                        <th class="text-center">Encour.</th>
+                        <th class="text-center">Absences</th>
+                        <th class="text-center">Retards</th>
+                        <th class="text-center">Travail</th>
+                        <th class="text-center">Discipline</th>
+                        <th class="text-center">Travail</th>
+                        <th class="text-center">Discipline</th>
+                    </tr>
+                </thead>
+                
+                <tbody>
+                    {% for eleve in eleves %}
+                    {% with d=disciplines|get_item:eleve.id %}
+                    <tr class="student-row">
+                        <td>
+                            <div class="student-info">
+                                <div class="student-avatar">
+                                    {{ eleve.admin.first_name|first }}{{ eleve.admin.last_name|first }}
+                                </div>
+                                <div class="student-details">
+                                    <span class="student-name">{{ eleve.admin.first_name }} {{ eleve.admin.last_name }}</span>
+                                    <!-- <span class="student-id">{{ eleve.admin.username }}</span> -->
+                                </div>
+                            </div>
+                        </td>
+
+                        <!-- Champs numériques -->
+                        <td class="numeric-cell">
+                            <input type="number" name="abs_{{ eleve.id }}" value="{{ d.avert_absences|default:0 }}" min="0" max="99" class="numeric-input">
+                        </td>
+                        <td class="numeric-cell">
+                            <input type="number" name="ret_{{ eleve.id }}" value="{{ d.avert_retards|default:0 }}" min="0" max="99" class="numeric-input">
+                        </td>
+                        
+                        <!-- Distinctions -->
+                        <td class="distinction-cell">
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="tableau_{{ eleve.id }}" {% if d and d.tableau_honneur %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                        <td class="distinction-cell">
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="felic_{{ eleve.id }}" {% if d and d.felicitations %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                        <td class="distinction-cell">
+                            <label class="checkbox-label">
+                                <input type="checkbox" name="encour_{{ eleve.id }}" {% if d and d.encouragements %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                        
+                        <!-- Avertissements numériques -->
+                       
+                        <td class="warning-cell">
+                            <label class="checkbox-label warning">
+                                <input type="checkbox" name="aver_abs_{{ eleve.id }}" {% if d and d.avert_travail %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                        <td class="warning-cell">
+                            <label class="checkbox-label warning">
+                                <input type="checkbox" name="aver_ret_{{ eleve.id }}" {% if d and d.avert_discipline %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                        
+                        <!-- Avertissements checkbox -->
+                        <td class="warning-cell">
+                            <label class="checkbox-label warning">
+                                <input type="checkbox" name="atrav_{{ eleve.id }}" {% if d and d.avert_travail %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                        <td class="warning-cell">
+                            <label class="checkbox-label warning">
+                                <input type="checkbox" name="adis_{{ eleve.id }}" {% if d and d.avert_discipline %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                        
+                        <!-- Blâmes -->
+                        <td class="blame-cell">
+                            <label class="checkbox-label blame">
+                                <input type="checkbox" name="btrav_{{ eleve.id }}" {% if d and d.blame_travail %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                        <td class="blame-cell">
+                            <label class="checkbox-label blame">
+                                <input type="checkbox" name="bdis_{{ eleve.id }}" {% if d and d.blame_discipline %}checked{% endif %}>
+                                <span class="checkbox-custom"></span>
+                            </label>
+                        </td>
+                    </tr>
+                    
+                    <!-- Observation Row -->
+                    <!-- <tr class="observation-row">
+                        <td colspan="10">
+                            <div class="observation-container">
+                                <div class="observation-label">
+                                    <i class="fas fa-comment-dots"></i>
+                                    Observations pour le conseil de classe
+                                </div>
+                                <textarea name="obs_{{ eleve.id }}" class="observation-textarea" placeholder="Saisissez vos observations concernant le comportement, le travail, les progrès...">{{ d.observation_conseil|default:'' }}</textarea>
+                                <div class="observation-counter">
+                                    Caractères: <span class="char-count">0</span>/500
+                                </div>
+                            </div>
+                        </td>
+                    </tr> -->
+                    
+                    <!-- Separator -->
+                    <tr class="row-separator">
+                        <td colspan="10"></td>
+                    </tr>
+                    {% endwith %}
+                    {% empty %}
+                    <tr>
+                        <td colspan="10">
+                            <div class="empty-state">
+                                <i class="fas fa-users-slash fa-3x"></i>
+                                <h4>Aucun élève trouvé</h4>
+                                <p>Cette classe ne contient actuellement aucun élève.</p>
+                            </div>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            
+            <div class="form-actions">
+                <div class="actions-left">
+                    <a href="{% url 'selection_classe_discipline' %}" class="btn btn-outline">
+                        <i class="fas fa-arrow-left"></i> Retour
+                    </a>
+                    <button type="button" class="btn btn-secondary" id="reset-btn">
+                        <i class="fas fa-redo"></i> Réinitialiser
+                    </button>
+                </div>
+                
+                <div class="actions-right">
+                    <button type="submit" class="btn btn-primary btn-save">
+                        <span class="btn-text">
+                            <i class="fas fa-save"></i> Enregistrer
+                        </span>
+                        <span class="btn-loading" style="display: none;">
+                            <i class="fas fa-spinner fa-spin"></i> Enregistrement...
+                        </span>
+                    </button>
+                </div>
+            </div>
+        </form>
+    </div>
+    
+    <div class="form-footer">
+        <p class="save-info">
+            <i class="fas fa-info-circle"></i>
+            Toutes les modifications sont automatiquement sauvegardées localement
+        </p>
+    </div>
+</div>
+
+<style>
+    .discipline-management {
+        max-width: 1400px;
+        margin: 0 auto;
+        padding: 1rem;
+    }
+    
+    .breadcrumb-nav {
+        margin-bottom: 1.5rem;
+    }
+    
+    .breadcrumb {
+        background: transparent;
+        padding: 0;
+        margin: 0;
+    }
+    
+    .breadcrumb-item a {
+        color: #667eea;
+        text-decoration: none;
+        transition: color 0.2s;
+    }
+    
+    .breadcrumb-item a:hover {
+        color: #764ba2;
+        text-decoration: underline;
+    }
+    
+    .header-content {
+        margin-bottom: 2rem;
+    }
+    
+    .page-title {
+        color: #2d3748;
+        font-size: 1.75rem;
+        font-weight: 600;
+        margin-bottom: 0.5rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    
+    .header-subtitle {
+        display: flex;
+        gap: 0.75rem;
+        align-items: center;
+        flex-wrap: wrap;
+    }
+    
+    .badge {
+        padding: 0.35rem 0.75rem;
+        border-radius: 20px;
+        font-size: 0.85rem;
+        font-weight: 500;
+    }
+    
+    .badge-class {
+        background: linear-gradient(135deg, #4299e1, #3182ce);
+        color: white;
+    }
+    
+    .badge-trimestre {
+        background: linear-gradient(135deg, #48bb78, #38a169);
+        color: white;
+    }
+    
+    .student-count {
+        color: #718096;
+        font-size: 0.9rem;
+    }
+    
+    .management-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        margin-bottom: 1.5rem;
+        flex-wrap: wrap;
+        gap: 1rem;
+    }
+    
+    .header-stats {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        gap: 1rem;
+        flex: 1;
+    }
+    
+    .stat-card {
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 1rem;
+        transition: transform 0.2s, box-shadow 0.2s;
+    }
+    
+    .stat-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+    }
+    
+    .stat-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 10px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.25rem;
+    }
+    
+    .stat-card:nth-child(1) .stat-icon {
+        background: linear-gradient(135deg, #f6e05e, #d69e2e);
+        color: #744210;
+    }
+    
+    .stat-card:nth-child(2) .stat-icon {
+        background: linear-gradient(135deg, #fc8181, #e53e3e);
+        color: #742a2a;
+    }
+    
+    .stat-card:nth-child(3) .stat-icon {
+        background: linear-gradient(135deg, #a0aec0, #718096);
+        color: #2d3748;
+    }
+    
+    .stat-content h3 {
+        margin: 0;
+        font-size: 1rem;
+        color: #2d3748;
+        font-weight: 600;
+    }
+    
+    .stat-content p {
+        margin: 0.25rem 0 0;
+        font-size: 0.85rem;
+        color: #718096;
+    }
+    
+    .form-actions-top {
+        display: flex;
+        gap: 0.75rem;
+    }
+    
+    .help-section {
+        margin-bottom: 1.5rem;
+        animation: slideDown 0.3s ease;
+    }
+    
+    .help-card {
+        background: linear-gradient(135deg, #ebf4ff, #c3dafe);
+        border: 1px solid #90cdf4;
+        border-radius: 10px;
+        padding: 1.25rem;
+    }
+    
+    .help-card h4 {
+        margin: 0 0 0.75rem;
+        color: #2c5282;
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    
+    .help-list {
+        margin: 0;
+        padding-left: 1.25rem;
+        color: #4a5568;
+    }
+    
+    .help-list li {
+        margin-bottom: 0.5rem;
+        line-height: 1.4;
+    }
+    
+    /* Table Styles */
+    .table-container {
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+        overflow: hidden;
+        margin-bottom: 2rem;
+        border: 1px solid #e2e8f0;
+    }
+    
+    .discipline-table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 1200px;
+    }
+    
+    .table-header {
+        background: linear-gradient(135deg, #4c51bf, #434190);
+        color: white;
+    }
+    
+    .table-header th {
+        padding: 0.3rem 0.25rem;
+        font-weight: 600;
+        text-align: left;
+        border: none;
+    }
+    
+    .sub-header {
+        background: #f7fafc;
+        border-bottom: 2px solid #e2e8f0;
+    }
+    
+    .sub-header th {
+        padding: 0.5rem 0.7rem;
+        font-weight: 500;
+        color: #4a5568;
+        border: none;
+    }
+    
+    .student-col {
+        width: 250px;
+        min-width: 250px;
+    }
+
+    .distinction-col {
+        background: #fefcbf;
+    }
+    
+    .avert-col {
+        background: #fed7d7;
+    }
+    
+    .blame-col {
+        background: #fc8181;
+        color: white;
+    }
+    
+    .text-center {
+        text-align: center;
+    }
+    
+    /* Student Rows */
+    .student-row {
+        border-bottom: 1px solid #e2e8f0;
+        transition: background-color 0.2s;
+    }
+    
+    .student-row:hover {
+        background-color: #f8fafc;
+    }
+    
+    .student-info {
+        padding: 1rem;
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+    }
+    
+    .student-avatar {
+        width: 40px;
+        height: 40px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        font-size: 1.25rem;
+    }
+    
+    .student-details {
+        flex: 1;
+    }
+    
+    .student-name {
+        display: block;
+        color: #2d3748;
+        font-weight: 500;
+        margin-bottom: 0.25rem;
+    }
+    
+    .student-id {
+        color: #718096;
+        font-size: 0.85rem;
+    }
+    
+    /* Cells */
+    td {
+        padding: 0.4rem 0.5rem;
+        vertical-align: middle;
+    }
+    
+    .distinction-cell,
+    .warning-cell,
+    .blame-cell {
+        text-align: center;
+        vertical-align: middle;
+    }
+    
+    .numeric-cell {
+        text-align: center;
+    }
+    
+    /* Input Styles */
+    .checkbox-label {
+        display: inline-flex;
+        align-items: center;
+        cursor: pointer;
+        position: relative;
+    }
+    
+    .checkbox-label input[type="checkbox"] {
+        opacity: 0;
+        position: absolute;
+        width: 0;
+        height: 0;
+    }
+    
+    .checkbox-custom {
+        width: 24px;
+        height: 24px;
+        border: 2px solid #cbd5e0;
+        border-radius: 6px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.2s;
+        background: white;
+    }
+    
+    .checkbox-label input:checked + .checkbox-custom {
+        border-color: #48bb78;
+        background: #48bb78;
+    }
+    
+    .checkbox-label input:checked + .checkbox-custom::after {
+        content: '✓';
+        color: white;
+        font-weight: bold;
+        font-size: 0.875rem;
+    }
+    
+    .checkbox-label.warning .checkbox-custom {
+        border-color: #ed8936;
+    }
+    
+    .checkbox-label.warning input:checked + .checkbox-custom {
+        border-color: #ed8936;
+        background: #ed8936;
+    }
+    
+    .checkbox-label.blame .checkbox-custom {
+        border-color: #e53e3e;
+    }
+    
+    .checkbox-label.blame input:checked + .checkbox-custom {
+        border-color: #e53e3e;
+        background: #e53e3e;
+    }
+    
+    .numeric-input {
+        width: 60px;
+        padding: 0.5rem;
+        border: 2px solid #e2e8f0;
+        border-radius: 6px;
+        text-align: center;
+        font-size: 0.95rem;
+        transition: all 0.2s;
+    }
+    
+    .numeric-input:focus {
+        outline: none;
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+    
+    /* Observation Section */
+    .observation-row {
+        background: #f8fafc;
+    }
+    
+    .observation-container {
+        padding: 0.75rem 1rem;
+        position: relative;
+    }
+    
+    .observation-label {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        font-size: 0.9rem;
+        color: #4a5568;
+        margin-bottom: 0.5rem;
+        font-weight: 500;
+    }
+    
+    .observation-textarea {
+        width: 100%;
+        padding: 0.75rem;
+        border: 2px solid #e2e8f0;
+        border-radius: 8px;
+        font-size: 0.95rem;
+        line-height: 1.5;
+        resize: vertical;
+        min-height: 80px;
+        transition: all 0.2s;
+        font-family: inherit;
+    }
+    
+    .observation-textarea:focus {
+        outline: none;
+        border-color: #667eea;
+        box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+    }
+    
+    .observation-counter {
+        text-align: right;
+        font-size: 0.85rem;
+        color: #a0aec0;
+        margin-top: 0.25rem;
+    }
+    
+    .char-count {
+        font-weight: 600;
+        color: #4a5568;
+    }
+    
+    /* Row Separator */
+    .row-separator td {
+        height: 1px;
+        background: linear-gradient(90deg, transparent, #e2e8f0, transparent);
+        padding: 0;
+    }
+    
+    /* Empty State */
+    .empty-state {
+        text-align: center;
+        padding: 3rem 1rem;
+        color: #a0aec0;
+    }
+    
+    .empty-state h4 {
+        margin: 1rem 0 0.5rem;
+        color: #718096;
+        font-weight: 600;
+    }
+    
+    .empty-state p {
+        margin: 0;
+        color: #a0aec0;
+    }
+    
+    /* Form Actions */
+    .form-actions {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 1.5rem;
+        background: white;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        margin-bottom: 1.5rem;
+    }
+    
+    .actions-left,
+    .actions-right {
+        display: flex;
+        gap: 0.75rem;
+    }
+    
+    .btn {
+        padding: 0.75rem 1.5rem;
+        border-radius: 8px;
+        font-weight: 500;
+        font-size: 0.95rem;
+        cursor: pointer;
+        transition: all 0.2s;
+        border: 2px solid transparent;
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+    }
+    
+    .btn-outline {
+        background: white;
+        border-color: #e2e8f0;
+        color: #4a5568;
+    }
+    
+    .btn-outline:hover {
+        border-color: #cbd5e0;
+        background: #f7fafc;
+    }
+    
+    .btn-primary {
+        background: linear-gradient(135deg, #667eea, #764ba2);
+        color: white;
+        border: none;
+    }
+    
+    .btn-primary:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 4px 12px rgba(102, 126, 234, 0.4);
+    }
+    
+    .btn-secondary {
+        background: #edf2f7;
+        color: #4a5568;
+        border: 1px solid #e2e8f0;
+    }
+    
+    .btn-export {
+        background: #38a169;
+        color: white;
+        border: none;
+    }
+    
+    .btn-save:disabled {
+        opacity: 0.6;
+        cursor: not-allowed;
+    }
+    
+    .btn-loading {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+    }
+    
+    /* Form Footer */
+    .form-footer {
+        text-align: center;
+        padding: 1rem;
+        color: #718096;
+        font-size: 0.9rem;
+        background: #f8fafc;
+        border-radius: 8px;
+        border: 1px dashed #cbd5e0;
+    }
+    
+    .save-info {
+        margin: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+    }
+    
+    /* Animations */
+    @keyframes slideDown {
+        from {
+            opacity: 0;
+            transform: translateY(-10px);
+        }
+        to {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    }
+</style>
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Gestion de l'aide
+        const toggleHelpBtn = document.getElementById('toggle-help');
+        const helpSection = document.getElementById('help-section');
+        
+        if (toggleHelpBtn && helpSection) {
+            toggleHelpBtn.addEventListener('click', function() {
+                const isVisible = helpSection.style.display !== 'none';
+                helpSection.style.display = isVisible ? 'none' : 'block';
+                this.innerHTML = isVisible ? 
+                    '<i class="fas fa-question-circle"></i> Aide' :
+                    '<i class="fas fa-times"></i> Fermer';
+            });
+        }
+        
+        // Compteur de caractères pour les observations
+        const textareas = document.querySelectorAll('.observation-textarea');
+        textareas.forEach(textarea => {
+            const counter = textarea.parentElement.querySelector('.char-count');
+            
+            function updateCounter() {
+                const length = textarea.value.length;
+                counter.textContent = length;
+                
+                if (length > 500) {
+                    counter.style.color = '#e53e3e';
+                    textarea.style.borderColor = '#e53e3e';
+                } else if (length > 400) {
+                    counter.style.color = '#ed8936';
+                    textarea.style.borderColor = '#ed8936';
+                } else {
+                    counter.style.color = '#4a5568';
+                    textarea.style.borderColor = '#e2e8f0';
+                }
+            }
+            
+            textarea.addEventListener('input', updateCounter);
+            updateCounter(); // Initial count
+        });
+        
+        // Validation et enregistrement
+        const form = document.getElementById('discipline-form');
+        const saveBtn = document.querySelector('.btn-save');
+        const btnText = document.querySelector('.btn-text');
+        const btnLoading = document.querySelector('.btn-loading');
+        
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                // Validation basique
+                let hasError = false;
+                
+                // Vérifier les valeurs numériques
+                const numericInputs = document.querySelectorAll('.numeric-input');
+                numericInputs.forEach(input => {
+                    const value = parseInt(input.value);
+                    if (value < 0 || value > 999) {
+                        input.style.borderColor = '#e53e3e';
+                        hasError = true;
+                    }
+                });
+                
+                if (hasError) {
+                    e.preventDefault();
+                    alert('Veuillez vérifier les valeurs saisies. Les nombres doivent être compris entre 0 et 99.');
+                    return;
+                }
+                
+                // Afficher l'état de chargement
+                if (btnText && btnLoading) {
+                    btnText.style.display = 'none';
+                    btnLoading.style.display = 'inline-flex';
+                    saveBtn.disabled = true;
+                }
+            });
+        }
+        
+        // Réinitialisation du formulaire
+        const resetBtn = document.getElementById('reset-btn');
+        if (resetBtn) {
+            resetBtn.addEventListener('click', function(e) {
+                e.preventDefault();
+                
+                if (confirm('Êtes-vous sûr de vouloir réinitialiser toutes les modifications ?')) {
+                    form.reset();
+                    
+                    // Réinitialiser les compteurs
+                    textareas.forEach(textarea => {
+                        const event = new Event('input');
+                        textarea.dispatchEvent(event);
+                    });
+                    
+                    // Retirer les marques de validation
+                    const numericInputs = document.querySelectorAll('.numeric-input');
+                    numericInputs.forEach(input => {
+                        input.style.borderColor = '';
+                    });
+                }
+            });
+        }
+        
+        // Export des données
+        const exportBtn = document.getElementById('export-btn');
+        if (exportBtn) {
+            exportBtn.addEventListener('click', function() {
+                // Simuler l'export (à implémenter selon vos besoins)
+                alert('Fonction d\'export à implémenter');
+            });
+        }
+        
+        // Sauvegarde automatique locale (optionnelle)
+        const inputs = form.querySelectorAll('input, textarea');
+        const saveKey = `discipline_${new Date().getFullYear()}_${'{{ trimestre.id }}'}_${'{{ classe.id }}'}`;
+        
+        // Charger les données sauvegardées
+        const savedData = localStorage.getItem(saveKey);
+        if (savedData) {
+            const data = JSON.parse(savedData);
+            inputs.forEach(input => {
+                if (data[input.name] !== undefined) {
+                    if (input.type === 'checkbox') {
+                        input.checked = data[input.name];
+                    } else {
+                        input.value = data[input.name];
+                    }
+                }
+            });
+            
+            // Mettre à jour les compteurs
+            textareas.forEach(textarea => {
+                const event = new Event('input');
+                textarea.dispatchEvent(event);
+            });
+        }
+        
+        // Sauvegarder lors des modifications
+        function saveToLocalStorage() {
+            const data = {};
+            inputs.forEach(input => {
+                if (input.type === 'checkbox') {
+                    data[input.name] = input.checked;
+                } else {
+                    data[input.name] = input.value;
+                }
+            });
+            localStorage.setItem(saveKey, JSON.stringify(data));
+        }
+        
+        inputs.forEach(input => {
+            input.addEventListener('change', saveToLocalStorage);
+            input.addEventListener('input', saveToLocalStorage);
+        });
+        
+        // Nettoyer le localStorage après soumission réussie
+        form.addEventListener('submit', function() {
+            setTimeout(() => {
+                localStorage.removeItem(saveKey);
+            }, 1000);
+        });
+    });
+</script>
+{% endblock main_content %}

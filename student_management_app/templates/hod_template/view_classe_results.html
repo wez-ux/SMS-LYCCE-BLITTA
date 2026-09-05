@@ -137,7 +137,7 @@ Resultat les Notes de {{ classe.classe_name }}
                                     {% csrf_token %}
                                     <button type="submit"class="btn bg-purple form-control">Voirs les Graphiques</button>
                                 </a><br><br>
-                                {% if toutes_periodes_avant %}
+                                {% if trimestre_selected.est_cloture_annuelle %}
                                 <a href="{% url 'resultat_annuel_classe' classe.id %}" method="get">
                                     {% csrf_token %}
                                     <button type="submit"class="btn bg-purple form-control">Voir les Résultats Annuel</button>

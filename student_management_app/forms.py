@@ -1,7 +1,9 @@
+
 from django import forms
 from django.forms import ChoiceField
 
 from student_management_app.models import Classes, SessionYearModel, Matieres, Students, SessionYearModel
+from django.utils import timezone
 
 class ChoiceNoValidation(ChoiceField):
     def validate(self, value):
@@ -24,25 +26,23 @@ class AddStudentForm(forms.Form):
     sex = forms.ChoiceField(label="Sexe", choices=gender_choice, widget=forms.Select(attrs={"class": "form-control"}))
     profile_pic = forms.FileField(label="Profile Pic", max_length=50, widget=forms.FileInput(attrs={"class": "form-control"}), required=False)
 
+    classe = forms.ModelChoiceField(
+        queryset=Classes.objects.all(),
+        label="Classe",
+        widget=forms.Select(attrs={"class": "form-control"})
+    )
+
+    annee_scolaire = forms.ModelChoiceField(
+        queryset=SessionYearModel.objects.none(),
+        label="Année Scolaire",
+        widget=forms.Select(attrs={"class": "form-control"})
+    )
+
     def __init__(self, *args, **kwargs):
-        super(AddStudentForm, self).__init__(*args, **kwargs)
-        classes = Classes.objects.all()
-        classe_list = [(classe.id, classe.classe_name) for classe in classes]
-        self.fields['classe'] = forms.ChoiceField(label="Classe", choices=classe_list, widget=forms.Select(attrs={"class": "form-control"}))
-        
-        current_session = SessionYearModel.get_current_session()
-        if current_session:
-            self.fields['annee_scolaire'] = forms.ChoiceField(
-                label="Année Scolaire",
-                choices=[(current_session.id, current_session.nom)],
-                widget=forms.Select(attrs={"class": "form-control"})
-            )
-        else:
-            self.fields['annee_scolaire'] = forms.ChoiceField(
-                label="Année Scolaire",
-                choices=[],
-                widget=forms.Select(attrs={"class": "form-control"})
-            )
+        super().__init__(*args, **kwargs)
+        current = SessionYearModel.get_current_session()
+        if current:
+            self.fields['annee_scolaire'].queryset = SessionYearModel.objects.filter(id=current.id)
 
 
 # class AddStudentForm(forms.Form):
@@ -252,3 +252,145 @@ class EditPeriodeForm(forms.Form):
         annee_scolaire_list = [(annee_scolaire.id, annee_scolaire.nom) for annee_scolaire in annee_scolaires]
         self.fields['annee_scolaire'] = forms.ChoiceField(label="Année Scolaire", choices=annee_scolaire_list, widget=forms.Select(attrs={"class": "form-control"}))
 
+
+
+from django import forms
+from .models import Etablissement, ParametreDocument
+
+class EtablissementForm(forms.ModelForm):
+    class Meta:
+        model = Etablissement
+        fields = '__all__'
+        widgets = {
+            'ministere': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': "Ministère de l'éducation nationale"
+            }),
+            'direction_regionale': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Direction régionale'
+            }),
+            'inspection': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Inspection'
+            }),
+            'nom_etablissement': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Nom de l\'établissement'
+            }),
+            'devise': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Devise'
+            }),
+            'republique': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Nom de la république'
+            }),
+            'email': forms.EmailInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Email de contact'
+            }),
+            'telephone': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Téléphone'
+            }),
+            'adresse': forms.Textarea(attrs={
+                'class': 'form-control',
+                'rows': 3,
+                'placeholder': 'Adresse complète'
+            }),
+            'couleur_principale': forms.TextInput(attrs={
+                'class': 'form-control',
+                'type': 'color'
+            }),
+            'opacite_background': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'min': '0.1',
+                'max': '1',
+                'step': '0.1'
+            }),
+            'texte_filigrane': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Texte du filigrane'
+            }),
+        }
+        labels = {
+            'opacite_background': 'Opacité du fond (%)',
+            'couleur_principale': 'Couleur principale',
+        }
+
+class ParametreDocumentForm(forms.ModelForm):
+    class Meta:
+        model = ParametreDocument
+        fields = '__all__'
+        exclude = ['etablissement']
+        widgets = {
+            'nom': forms.TextInput(attrs={'class': 'form-control'}),
+            'type_document': forms.Select(attrs={'class': 'form-control'}),
+            'marge_haut': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.1'
+            }),
+            'marge_bas': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.1'
+            }),
+            'marge_gauche': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.1'
+            }),
+            'marge_droite': forms.NumberInput(attrs={
+                'class': 'form-control',
+                'step': '0.1'
+            }),
+        }
+    # Informations de l'établissement
+    ministere = forms.CharField(
+        label="Ministère",
+        initial="MINISTERE DE L'EDUCATION NATIONALE",
+        max_length=200
+    )
+    
+    direction = forms.CharField(
+        label="Direction Régionale",
+        initial="DIRECTION REGIONALE DE L'EDUCATION, CENTRALE",
+        max_length=200
+    )
+    
+    inspection = forms.CharField(
+        label="Inspection",
+        initial="INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA",
+        max_length=200
+    )
+    
+    nom_lycee = forms.CharField(
+        label="Nom du Lycée",
+        initial="LYCÉE BLITTA",
+        max_length=100
+    )
+    
+    # Informations personnalisées
+    texte_footer = forms.CharField(
+        label="Texte du pied de page",
+        initial="mangamanawezou@gmail.com",
+        max_length=200
+    )
+    
+    texte_cache = forms.CharField(
+        label="Texte en filigrane",
+        initial="LYWARA",
+        max_length=100
+    )
+    
+    # Choix de l'image
+    logo = forms.ImageField(
+        label="Logo de l'établissement",
+        required=False
+    )
+    
+    # Date
+    date_emission = forms.DateField(
+        label="Date d'émission",
+        initial=timezone.now().date(),
+        widget=forms.DateInput(attrs={'type': 'date'})
+    )

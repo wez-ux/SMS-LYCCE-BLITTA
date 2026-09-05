@@ -1,0 +1,200 @@
+{% extends 'hod_template/base_template.html' %}
+{% block page_title %}Promotion des Élèves{% endblock %}
+{% block main_content %}
+
+<div class="container-fluid">
+    <!-- Alertes -->
+    <div class="row">
+        <div class="col-12">
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible">
+                        <button type="button" class="close" data-dismiss="alert" aria-hidden="true">×</button>
+                        {{ message|linebreaksbr }}
+                    </div>
+                {% endfor %}
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Statistiques -->
+    <div class="row">
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-info">
+                <div class="inner">
+                    <h3>{{ stats.total_eleves|default:0 }}</h3>
+                    <p>Élèves cette année</p>
+                </div>
+                <div class="icon">
+                    <i class="fas fa-users"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-success">
+                <div class="inner">
+                    <h3>{{ stats.total_classes|default:0 }}</h3>
+                    <p>Classes</p>
+                </div>
+                <div class="icon">
+                    <i class="fas fa-chalkboard-teacher"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-warning">
+                <div class="inner">
+                    <h3>{{ stats.notes_count|default:0 }}</h3>
+                    <p>Notes</p>
+                </div>
+                <div class="icon">
+                    <i class="fas fa-file-alt"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-danger">
+                <div class="inner">
+                    <h3>{{ stats.moyennes_count|default:0 }}</h3>
+                    <p>Moyennes</p>
+                </div>
+                <div class="icon">
+                    <i class="fas fa-chart-bar"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cartes d'action -->
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card card-primary">
+                <div class="card-header">
+                    <h3 class="card-title">Planification</h3>
+                </div>
+                <div class="card-body">
+                    <h5>Planifier les promotions</h5>
+                    <p>Définir les nouvelles classes pour chaque élève.</p>
+                    <a href="{% url 'promotion_planning' %}" class="btn btn-primary btn-block">
+                        <i class="fas fa-arrow-right"></i> Commencer la planification
+                    </a>
+                </div>
+            </div>
+        </div>
+        
+        <div class="col-md-6">
+            <div class="card card-success">
+                <div class="card-header">
+                    <h3 class="card-title">Sauvegarde</h3>
+                </div>
+                <div class="card-body">
+                    <h5>Sauvegarder la base de données</h5>
+                    <p>Télécharger une archive complète avant toute opération.</p>
+                    <form method="post" action="{% url 'download_backup' %}" style="display:inline;">
+                        {% csrf_token %}
+                        <button type="submit" class="btn btn-success btn-block"
+                                onclick="return confirm('⚠️ Télécharger une sauvegarde avant de continuer ?')">
+                            <i class="fas fa-download"></i> Télécharger Backup
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Année en cours -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Année scolaire en cours</h3>
+                </div>
+                <div class="card-body">
+                    {% if current_year %}
+                        <div class="alert alert-info">
+                            <h4><i class="fas fa-calendar-alt"></i> {{ current_year.nom }}</h4>
+                            <p>
+                                <strong>Période :</strong> 
+                                {{ current_year.session_start_year|date:"d/m/Y" }} - {{ current_year.session_end_year|date:"d/m/Y" }}
+                            </p>
+                            <p>
+                                <strong>Statut :</strong>
+                                {% if current_year.is_complete %}
+                                    <span class="badge badge-danger">CLÔTURÉE</span>
+                                {% else %}
+                                    <span class="badge badge-success">EN COURS</span>
+                                {% endif %}
+                            </p>
+                        </div>
+                    {% else %}
+                        <div class="alert alert-warning">
+                            <h4><i class="fas fa-exclamation-triangle"></i> Aucune année scolaire active</h4>
+                            <p>Créez une nouvelle année scolaire pour commencer.</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Actions avancées -->
+    <div class="row mt-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Actions avancées</h3>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-4">
+                            <a href="{% url 'historique_promotions' %}" class="btn btn-info btn-block">
+                                <i class="fas fa-history"></i> Voir l'historique
+                            </a>
+                        </div>
+                        <div class="col-md-4">
+                            <button type="button" class="btn btn-warning btn-block" data-toggle="modal" data-target="#modalAnnuler">
+                                <i class="fas fa-undo"></i> Annuler dernière promotion
+                            </button>
+                        </div>
+                        <div class="col-md-4">
+                            <a href="#" class="btn btn-secondary btn-block disabled">
+                                <i class="fas fa-cogs"></i> Paramètres avancés
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Annuler -->
+<div class="modal fade" id="modalAnnuler" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Annuler la dernière promotion</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger">
+                    <h5><i class="fas fa-exclamation-triangle"></i> ATTENTION</h5>
+                    <p>Cette action est <strong>irréversible</strong> et supprime toutes les données de la dernière promotion.</p>
+                    <p>Assurez-vous d'avoir une sauvegarde récente.</p>
+                </div>
+                <p>Êtes-vous sûr de vouloir annuler la dernière promotion ?</p>
+            </div>
+            <div class="modal-footer">
+                <form method="post" action="{% url 'annuler_promotion' %}">
+                    {% csrf_token %}
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                    <button type="submit" class="btn btn-danger">Confirmer l'annulation</button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

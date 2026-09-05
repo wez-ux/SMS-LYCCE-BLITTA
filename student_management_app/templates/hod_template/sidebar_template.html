@@ -99,6 +99,38 @@
                         </li>
                     </ul>
                 </li>
+
+                {% url 'add_secretaire' as add_secretaire %}
+                {% url 'manage_secretaire' as manage_secretaire %}
+                {% url 'edit_secretaire' secretaire_id=id as edit_secretaire %}
+
+                <li class="nav-item has-treeview {% if request.path == add_secretaire or request.path == manage_secretaire or request.path == edit_secretaire %} menu-open {% endif %}">
+                    <a href="#" class="nav-link {% if request.path == add_secretaire or request.path == manage_secretaire or request.path == edit_secretaire %} active {% endif %}">
+                        <i class="nav-icon fas fa-chalkboard-teacher"></i>
+                        <p>
+                            Secretaire
+                            <i class="right fas fa-angle-left"></i>
+                        </p>
+                    </a>
+                    <ul class="nav nav-treeview">
+                        <li class="nav-item">
+                            <a href="{{ add_secretaire }}" class="nav-link {% if request.path == add_secretaire %} active {% endif %}">
+                                <i class="nav-icon fas fa-plus-circle"></i>
+                                <p>
+                                    Add secretaire
+                                </p>
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a href="{{ manage_secretaire }}" class="nav-link {% if request.path == manage_secretaire or request.path == edit_secretaire %} active {% endif %}">
+                                <i class="nav-icon fas fa-th"></i>
+                                <p>
+                                    Manage secretaire
+                                </p>
+                            </a>
+                        </li>
+                    </ul>
+                </li>
                 
 
 
@@ -191,6 +223,8 @@
             {% url 'choose_Classe_To_Add_Notes' as choose_Classe_To_Add_Notes %}
             {% url 'choose_Classe_To_View_Notes' as choose_Classe_To_View_Notes %}
             {% url 'choose_Classe_To_View_Results' as choose_Classe_To_View_Results %}
+            {% url 'selection_statistiques' as selection_statistiques %}
+            {% url 'selection_multiclasses' as selection_multiclasses %}
             {% url 'add_note' classe_id=id as add_note %}
             {% url 'view_note' classe_id=id as view_note %}
 
@@ -224,6 +258,22 @@
                             <i class="nav-icon fas fa-th"></i>
                             <p>
                               Resultats et Bulletins
+                            </p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{{ selection_statistiques }}" class="nav-link {% if request.path == selection_statistiques or request.path == add_note %} active {% endif %}">
+                            <i class="nav-icon fas fa-th"></i>
+                            <p>
+                              Statistiques
+                            </p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{{ selection_multiclasses }}" class="nav-link {% if request.path == selection_multiclasses or request.path == add_note %} active {% endif %}">
+                            <i class="nav-icon fas fa-th"></i>
+                            <p>
+                              Statistiques Multiclasses
                             </p>
                         </a>
                     </li>
@@ -291,167 +341,51 @@
                 </ul>
             </li>
 
-              {% url 'add_student' as add_student %}
-              {% url 'manage_student' as manage_student %}
-              {% url 'edit_student' student_id=id as edit_student %}
-              
-              <li class="nav-item has-treeview {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} menu-open {% endif %}">
-                  <a href="#" class="nav-link {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                      <i class="nav-icon fas fa-money-bill"></i>
-                      <p>
-                         FINANCES
-                          <i class="right fas fa-angle-left"></i>
-                      </p>
-                  </a>
-                  <ul class="nav nav-treeview">
-                      <li class="nav-item">
-                          <a href="{{ add_student }}" class="nav-link {% if request.path == add_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-plus-circle"></i>
-                              <p>
-                                  Ajouter un élève
-                              </p>
-                          </a>
-                      </li>
-                      <li class="nav-item">
-                          <a href="{{ manage_student }}" class="nav-link {% if request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-th"></i>
-                              <p>
-                                  Liste des élèves
-                              </p>
-                          </a>
-                      </li>
-                  </ul>
-              </li>
+            <!-- Après la section NOTES, ajoutez cette section PROMOTION -->
 
-              {% url 'add_student' as add_student %}
-              {% url 'manage_student' as manage_student %}
-              {% url 'edit_student' student_id=id as edit_student %}
-              
-              <li class="nav-item has-treeview {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} menu-open {% endif %}">
-                  <a href="#" class="nav-link {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                      <i class="nav-icon fas fa-book-reader"></i>
-                      <p>
-                         Bibliothèque
-                          <i class="right fas fa-angle-left"></i>
-                      </p>
-                  </a>
-                  <ul class="nav nav-treeview">
-                      <li class="nav-item">
-                          <a href="{{ add_student }}" class="nav-link {% if request.path == add_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-plus-circle"></i>
-                              <p>
-                                  Ajouter un élève
-                              </p>
-                          </a>
-                      </li>
-                      <li class="nav-item">
-                          <a href="{{ manage_student }}" class="nav-link {% if request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-th"></i>
-                              <p>
-                                  Liste des élèves
-                              </p>
-                          </a>
-                      </li>
-                  </ul>
-              </li>
+            <!-- Définir les URLs de promotion -->
+            {% url 'promotion_dashboard' as promotion_dashboard %}
+            {% url 'promotion_planning' as promotion_planning %}
+            {% url 'historique_promotions' as historique_promotions %}
+
+            <!-- Section PROMOTION -->
+            <li class="nav-item has-treeview {% if request.path == promotion_dashboard or request.path == promotion_planning or request.path == historique_promotions %} menu-open {% endif %}">
+                <a href="#" class="nav-link {% if request.path == promotion_dashboard or request.path == promotion_planning or request.path == historique_promotions %} active {% endif %}">
+                    <i class="nav-icon fas fa-graduation-cap"></i>
+                    <p>
+                        PROMOTION
+                        <i class="right fas fa-angle-left"></i>
+                    </p>
+                </a>
+                <ul class="nav nav-treeview">
+                    <li class="nav-item">
+                        <a href="{{ promotion_dashboard }}" class="nav-link {% if request.path == promotion_dashboard %} active {% endif %}">
+                            <i class="nav-icon fas fa-tachometer-alt"></i>
+                            <p>
+                                Tableau de bord
+                            </p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{{ promotion_planning }}" class="nav-link {% if request.path == promotion_planning %} active {% endif %}">
+                            <i class="nav-icon fas fa-calendar-alt"></i>
+                            <p>
+                                Planifier promotion
+                            </p>
+                        </a>
+                    </li>
+                    <li class="nav-item">
+                        <a href="{{ historique_promotions }}" class="nav-link {% if request.path == historique_promotions %} active {% endif %}">
+                            <i class="nav-icon fas fa-history"></i>
+                            <p>
+                                Historique
+                            </p>
+                        </a>
+                    </li>
+                </ul>
+            </li>
 
               
-
-              {% url 'add_student' as add_student %}
-              {% url 'manage_student' as manage_student %}
-              {% url 'edit_student' student_id=id as edit_student %}
-              
-              <li class="nav-item has-treeview {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} menu-open {% endif %}">
-                  <a href="#" class="nav-link {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                      <i class="nav-icon fas  fa-arrow-circle-right"></i>
-                      <p>
-                         Permissions
-                          <i class="right fas fa-angle-left"></i>
-                      </p>
-                  </a>
-                  <ul class="nav nav-treeview">
-                      <li class="nav-item">
-                          <a href="{{ add_student }}" class="nav-link {% if request.path == add_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-plus-circle"></i>
-                              <p>
-                                  Ajouter un élève
-                              </p>
-                          </a>
-                      </li>
-                      <li class="nav-item">
-                          <a href="{{ manage_student }}" class="nav-link {% if request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-th"></i>
-                              <p>
-                                  Liste des élèves
-                              </p>
-                          </a>
-                      </li>
-                  </ul>
-              </li>
-
-              {% url 'add_student' as add_student %}
-              {% url 'manage_student' as manage_student %}
-              {% url 'edit_student' student_id=id as edit_student %}
-              
-              <li class="nav-item has-treeview {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} menu-open {% endif %}">
-                  <a href="#" class="nav-link {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                      <i class="nav-icon fas fa-bell"></i>
-                      <p>
-                         Notifications
-                          <i class="right fas fa-angle-left"></i>
-                      </p>
-                  </a>
-                  <ul class="nav nav-treeview">
-                      <li class="nav-item">
-                          <a href="{{ add_student }}" class="nav-link {% if request.path == add_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-plus-circle"></i>
-                              <p>
-                                  Ajouter un élève
-                              </p>
-                          </a>
-                      </li>
-                      <li class="nav-item">
-                          <a href="{{ manage_student }}" class="nav-link {% if request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-th"></i>
-                              <p>
-                                  Liste des élèves
-                              </p>
-                          </a>
-                      </li>
-                  </ul>
-              </li> 
-
-              {% url 'add_student' as add_student %}
-              {% url 'manage_student' as manage_student %}
-              {% url 'edit_student' student_id=id as edit_student %}
-              
-              <li class="nav-item has-treeview {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} menu-open {% endif %}">
-                  <a href="#" class="nav-link {% if request.path == add_student or request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                      <i class="nav-icon fas fa-comments"></i>
-                      <p>
-                         Direct Chat
-                          <i class="right fas fa-angle-left"></i>
-                      </p>
-                  </a>
-                  <ul class="nav nav-treeview">
-                      <li class="nav-item">
-                          <a href="{{ add_student }}" class="nav-link {% if request.path == add_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-plus-circle"></i>
-                              <p>
-                                  Ajouter un élève
-                              </p>
-                          </a>
-                      </li>
-                      <li class="nav-item">
-                          <a href="{{ manage_student }}" class="nav-link {% if request.path == manage_student or request.path == edit_student %} active {% endif %}">
-                              <i class="nav-icon fas fa-th"></i>
-                              <p>
-                                  Liste des élèves
-                              </p>
-                          </a>
-                      </li>
-                  </ul>
-              </li> 
 
               
               {% url 'add_anneescolaire' as add_anneescolaire %}
@@ -520,6 +454,24 @@
                   </li>
               </ul>
           </li>
+          <!-- <li class="nav-item">
+             {% url 'etablissement_config' as etablissement_config %}
+            <a href="{% url 'etablissement_config' %}" class="nav-link {% if request.path == etablissement_config %} active {% endif %}">
+              <i class="nav-icon fas fa-th"></i>
+              <p>
+                Configuration
+              </p>
+            </a>
+          </li> -->
+          <li class="nav-item">
+             {% url 'selection_classe_discipline' as selection_classe_discipline %}
+            <a href="{% url 'selection_classe_discipline' %}" class="nav-link {% if request.path == selection_classe_discipline %} active {% endif %}">
+              <i class="nav-icon fas fa-th"></i>
+              <p>
+                Discipline
+              </p>
+            </a>
+          </li>
 
               
               
@@ -559,123 +511,10 @@
                   </ul>
               </li>
 
-            <li class="nav-item">
-              <a href="{% url 'choose_Classe_To_Add_Notes' %}" class="nav-link">
-               <i class="nav-icon fas fa-th"></i>
-               <p>
-                 NOTES
-                 <span class="right badge badge-danger">New</span>
-               </p>
-             </a>
-           </li>
-            <li class="nav-item">
-              <a href="{% url 'choose_Classe_To_View_Notes' %}" class="nav-link">
-               <i class="nav-icon fas fa-th"></i>
-               <p>
-                 Voirs les NOTES
-                 <span class="right badge badge-danger">New</span>
-               </p>
-             </a>
-           </li>
-            <li class="nav-item">
-              <a href="{% url 'voirClasses' %}" class="nav-link">
-               <i class="nav-icon fas fa-th"></i>
-               <p>
-                 Voir les classes 
-                 <span class="right badge badge-danger">New</span>
-               </p>
-             </a>
-           </li>
 
+        
 
-          
-
-          <li class="nav-item">
-            {% url 'add_professeur' as add_professeur %}
-            <a href="{{ add_professeur }}" class="nav-link {% if request.path == add_professeur %} active {% endif %}">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Add Professeur
-              </p>
-            </a>
-          </li>
-           <li class="nav-item">
-              {% url 'manage_professeur' as manage_professeur %}
-            {% url 'edit_professeur' professeur_id=id as edit_professeur %}
-            <a href="{% url 'manage_professeur' %}" class="nav-link {% if request.path == manage_professeur %} active {% endif %} {% if request.path == edit_professeur %} active {% endif %}">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Manage Professeur
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-              {% url 'add_student' as add_student %}
-            <a href="{% url 'add_student' %}" class="nav-link {% if request.path == add_student %} active {% endif %}">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Add Student
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-              {% url 'manage_student' as manage_student %}
-              {% url 'edit_student' student_id=id as edit_student %}
-            <a href="{% url 'manage_student' %}" class="nav-link {% if request.path == manage_student %} active {% endif %} {% if request.path == edit_student %} active {% endif %}">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Manage Students
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-            {% url 'add_classe' as add_classe %}
-            <a href="{% url 'add_classe' %}" class="nav-link {% if request.path == add_classe %} active {% endif %}">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Add Classe
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-            {% url 'manage_classe' as manage_classe %}
-              {% url 'edit_classe' classe_id=id as edit_classe %}
-            <a href="{% url 'manage_classe' %}" class="nav-link {% if request.path == manage_classe %} active {% endif %} {% if request.path == edit_classe %} active {% endif %}">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Manage Classe
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-            {% url 'add_matiere' as add_matiere %}
-            <a href="{% url 'add_matiere' %}" class="nav-link {% if request.path == add_matiere %} active {% endif %}">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Add Matiere
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-            {% url 'manage_matiere' as manage_matiere %}
-            {% url 'edit_matiere' matiere_id=id as edit_matiere %}
-            <a href="{% url 'manage_matiere' %}" class="nav-link {% if request.path == manage_matiere %} active {% endif %} {% if request.path == edit_matiere %} active {% endif %} ">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Manage Matiere
-              </p>
-            </a>
-          </li>
-          <li class="nav-item">
-            {% url 'manage_session' as manage_session %}
-            <a href="{% url 'manage_session' %}" class="nav-link {% if request.path == manage_session %} active {% endif %} ">
-              <i class="nav-icon fas fa-th"></i>
-              <p>
-                Manage Session Year
-              </p>
-            </a>
-          </li>
-
+           
            <li class="nav-item">
              {% url 'student_feedback_message' as student_feedback_message %}
             <a href="{% url 'student_feedback_message' %}" class="nav-link {% if request.path == student_feedback_message %} active {% endif %}">

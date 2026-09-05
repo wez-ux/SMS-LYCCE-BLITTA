@@ -11,7 +11,7 @@ Class-based views
     2. Add a URL to urlpatterns:  path('', Home.as_view(), name='home')
 Including another URLconf
     1. Import the include() function: from django.urls import include, path
-    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls'))
+    2. Add a URL to urlpatterns:  path('blog/', include('blog.urls')) statistique
 """
 from django.conf.urls.static import static
 from django.contrib import admin
@@ -47,6 +47,9 @@ urlpatterns = [
     path('add_categorie_matiere', HodViews.add_categorie_matiere,name="add_categorie_matiere"),
     path('add_categorie_matiere_save', HodViews.add_categorie_matiere_save,name="add_categorie_matiere_save"),
     
+    path('selection_classe_discipline', HodViews.selection_classe_discipline,name="selection_classe_discipline"),
+    path('discipline_par_classe', HodViews.discipline_par_classe,name="discipline_par_classe"),
+
     path('add_note/<str:classe_id>', HodViews.add_note,name="add_note"),
     path('view_note/<int:classe_id>/', HodViews.view_note, name='view_note'),
     path('view_classe_results/<int:classe_id>/', HodViews.view_classe_results, name='view_classe_results'),
@@ -54,7 +57,27 @@ urlpatterns = [
     path('create_note/<str:eleve_id>', HodViews.create_note,name="create_note"),
     path('delete-note/<int:note_id>/', HodViews.delete_note, name='delete_note'),
     path('edit-note/<int:note_id>/', HodViews.edit_note, name='edit_note'),
+
     
+
+
+    path('precompute_notes/', HodViews.precompute_notes_view, name='precompute_notes'),
+    path('precompute_moyennes/', HodViews.precompute_moyennes_view, name='precompute_moyennes'),
+    path('precompute_rangs/', HodViews.precompute_rangs_view, name='precompute_rangs'),
+    path('cloturer_trimestre/', HodViews.cloturer_trimestre_view, name='cloturer_trimestre'),
+    path('deverrouiller-trimestre/', HodViews.deverrouiller_trimestre_view, name='deverrouiller_trimestre'),
+    
+    path('promotion/dashboard/', HodViews.promotion_dashboard, name='promotion_dashboard'),
+    path('promotion/planning/', HodViews.promotion_planning_view, name='promotion_planning'),
+    path('promotion/get-eleves/', HodViews.get_eleves_classe, name='get_eleves_classe'),
+    path('promotion/sauvegarder/', HodViews.sauvegarder_promotion, name='sauvegarder_promotion'),
+    path('promotion/backup/', HodViews.download_backup_database, name='download_backup'),
+    path('promotion/rapport/', HodViews.generer_rapport_promotion, name='generer_rapport_promotion'),
+    path('promotion/executer/', HodViews.executer_promotion, name='executer_promotion'),
+    path('promotion/historique/', HodViews.voir_historique_promotions, name='historique_promotions'),
+    path('promotion/rapport-archive/<int:archive_id>/', HodViews.download_archive_rapport, name='download_archive_rapport'),
+    path('promotion/annuler/', HodViews.annuler_derniere_promotion, name='annuler_promotion'),
+
     path('generate_bulletin_pdf/<int:trimestre_id>/<int:eleve_id>/', HodViews.generate_bulletin_pdf, name='generate_bulletin_pdf'),
     path('resultat_classe_pdf/<int:trimestre_id>/<int:classe_id>/', HodViews.resultat_classe_pdf, name='resultat_classe_pdf'),
     path('statistique_classe_pdf/<int:trimestre_id>/<int:classe_id>/', HodViews.statistique_classe_pdf, name='statistique_classe_pdf'),
@@ -62,6 +85,15 @@ urlpatterns = [
     path('download_class_reports/<int:trimestre_id>/<int:classe_id>/', HodViews.download_class_reports, name='download_class_reports'),
     path('resultat_annuel_classe/<int:classe_id>/', HodViews.resultat_annuel_classe, name='resultat_annuel_classe'),
     path('resultat_annuel_classe_pdf/<int:classe_id>/', HodViews.resultat_annuel_classe_pdf, name='resultat_annuel_classe_pdf'),
+
+    path('statistiques/selection/', HodViews.selection_statistiques, name='selection_statistiques'),
+    path('statistiques/afficher/', HodViews.afficher_statistiques, name='afficher_statistiques'),
+    path('statistiques/<int:classe_id>/<int:trimestre_id>/', HodViews.statistiques_classe_html, name='statistiques_classe'),
+    path('statistiques/pdf/<int:classe_id>/<int:trimestre_id>/', HodViews.telecharger_statistiques_pdf, name='telecharger_statistiques_pdf'),
+
+    path('statistiques/multi-classes/selection/', HodViews.selection_multiclasses, name='selection_multiclasses'),
+    path('statistiques/multi-classes/afficher/', HodViews.statistiques_multiclasses_html, name='afficher_multiclasses'),
+    path('statistiques/multi-classes/pdf/', HodViews.statistiques_multiclasses_pdf, name='telecharger_multiclasses_pdf'),
     
     path('generate_student_card/<int:student_id>/', HodViews.generate_student_card_pdf, name='generate_student_card'),
     path('generate_class_student_cards/<int:classe_id>/', HodViews.generate_class_student_cards_pdf, name='generate_class_student_cards'),
@@ -73,6 +105,9 @@ urlpatterns = [
     
     path('add_econome',HodViews.add_econome,name="add_econome"),
     path('add_econome_save',HodViews.add_econome_save,name="add_econome_save"),
+    
+    path('add_secretaire',HodViews.add_secretaire,name="add_secretaire"),
+    path('add_secretaire_save',HodViews.add_secretaire_save,name="add_secretaire_save"),
 
     
     path('add_professeur',HodViews.add_professeur,name="add_professeur"),
@@ -90,8 +125,19 @@ urlpatterns = [
     path('examen/<int:examen_blanc_id>/eleves/', HodViews.afficher_eleves_concernes, name='afficher_eleves_concernes'),
     path('liste-eleve-examen-generate-pdf/<int:examen_blanc_id>/', HodViews.list_eleve_examen_generate_pdf, name='list_eleve_examen_generate_pdf'),
     
-    
+    #path('saisie-bulletin/', HodViews.saisie_bulletin, name='saisie_bulletin'),
+    path('config/etablissement/', HodViews.etablissement_config, name='etablissement_config'),
+    path('config/documents/', HodViews.parametre_document_list, name='parametre_document_list'),
+    path('config/documents/nouveau/', HodViews.parametre_document_create, name='parametre_document_create'),
+    path('config/documents/<int:pk>/modifier/', HodViews.parametre_document_edit, name='parametre_document_edit'),
+    path('config/documents/<int:pk>/supprimer/', HodViews.parametre_document_delete, name='parametre_document_delete'),
+    path('preview/document/', HodViews.preview_document, name='preview_document'),
+    path('download/pdf-preview/', HodViews.download_pdf_preview, name='download_pdf_preview'),
+
     path('manage_examen', HodViews.manage_examen,name="manage_examen"),
+    path('edit_examen/', HodViews.edit_examen, name='edit_examen'),
+    path('assigner_numero_table/', HodViews.assigner_numero_table, name='assigner_numero_table'),
+    path('examen/delete/<int:examen_id>/', HodViews.delete_examen, name='delete_examen'),
     path('choose_examen_to_add_note', HodViews.choose_examen_to_add_note,name="choose_examen_to_add_note"),
     path('choose_examen_to_view_note', HodViews.choose_examen_to_view_note,name="choose_examen_to_view_note"),
     path('choose_examen_to_view_results', HodViews.choose_examen_to_view_results,name="choose_examen_to_view_results"),
@@ -99,10 +145,18 @@ urlpatterns = [
     path('view_note_Examen/<int:examen_blanc_id>/', HodViews.view_note_Examen,name="view_note_Examen"),
     path('view_exam_results/<int:examen_blanc_id>/', HodViews.view_exam_results,name="view_exam_results"),
     path('resultat_examen_pdf/<int:examen_blanc_id>/', HodViews.resultat_examen_pdf,name="resultat_examen_pdf"),
+    #path('view_note_examen/<int:examen_blanc_id>/', HodViews.view_note_Examen, name='view_note_Examen'),
+    path('create_note_examen/<int:numero_table_id>/', HodViews.create_note_examen, name='create_note_examen'),
+    path('edit_note_examen/<int:note_id>/', HodViews.edit_note_examen, name='edit_note_examen'),
+    path('delete_note_examen/<int:note_id>/', HodViews.delete_note_examen, name='delete_note_examen'),
     
     path('manage_econome', HodViews.manage_econome,name="manage_econome"),
+
+    path('manage_secretaire', HodViews.manage_secretaire,name="manage_secretaire"),
     
     path('manage_professeur', HodViews.manage_professeur,name="manage_professeur"),
+    path("professeurs/export-excel/", HodViews.export_professeurs_excel, name="export_professeurs_excel"),
+
     path('manage_student', HodViews.manage_student,name="manage_student"),
     path('manage_classe', HodViews.manage_classe,name="manage_classe"),
     path('manage_matiere', HodViews.manage_matiere,name="manage_matiere"),
@@ -116,15 +170,20 @@ urlpatterns = [
     path('choose_Classe_To_View_Results', HodViews.choose_Classe_To_View_Results,name="choose_Classe_To_View_Results"),
     
     path('delete_matiere/<int:matiere_id>/', HodViews.delete_matiere, name='delete_matiere'),
+    path('delete_categorie_matiere/<int:categorie_id>/', HodViews.delete_categorie, name='delete_categorie_matiere'),
+
     path('delete_professeur/<int:professeur_id>/', HodViews.delete_professeur, name='delete_professeur'),
+    path('delete_secretaire/<int:secretaire_id>/', HodViews.delete_secretaire, name='delete_secretaire'),
     path('delete_econome/<int:econome_id>/', HodViews.delete_econome, name='delete_econome'),
     path('delete_classe/<int:classe_id>/', HodViews.delete_classe, name='delete_classe'),
     
     
     
     path('edit_anneescolaire/<str:anneescolaire_id>', HodViews.edit_anneescolaire,name="edit_anneescolaire"),
+    path('delete_anneescolaire/<str:annee_id>', HodViews.delete_anneescolaire,name="delete_anneescolaire"),
     path('edit_anneescolaire_save', HodViews.edit_anneescolaire_save,name="edit_anneescolaire_save"),
     path('edit_periode/<str:periode_id>', HodViews.edit_periode,name="edit_periode"),
+    path('delete_periode/<int:periode_id>/', HodViews.delete_periode, name='delete_periode'),
     path('edit_periode_save', HodViews.edit_periode_save,name="edit_periode_save"),
     path('edit_categorie_matiere/<str:categorie_matiere_id>', HodViews.edit_categorie_matiere,name="edit_categorie_matiere"),
     path('edit_categorie_matiere_save', HodViews.edit_categorie_matiere_save,name="edit_categorie_matiere_save"),
@@ -133,6 +192,9 @@ urlpatterns = [
     
     path('edit_professeur/<str:professeur_id>', HodViews.edit_professeur,name="edit_professeur"),
     path('edit_professeur_save', HodViews.edit_professeur_save,name="edit_professeur_save"),
+    path('edit_student/<str:student_id>', HodViews.edit_student,name="edit_student"),
+    path('edit_secretaire/<str:secretaire_id>', HodViews.edit_secretaire,name="edit_secretaire"),
+    path('edit_secretaire_save', HodViews.edit_secretaire_save,name="edit_secretaire_save"),
     path('edit_student/<str:student_id>', HodViews.edit_student,name="edit_student"),
     path('edit_student_save', HodViews.edit_student_save,name="edit_student_save"),
     path('edit_matiere/<str:matiere_id>', HodViews.edit_matiere,name="edit_matiere"),
@@ -169,8 +231,10 @@ urlpatterns = [
     
     path('delete_student/<int:student_id>/', HodViews.delete_student, name='delete_student'),
     
-    
+    path('classe/<int:classe_id>/export-excel/', HodViews.export_eleves_classe_excel, name='export_eleves_classe_excel'),
+
     path('liste-eleve-classe-generate-pdf/<int:classe_id>/', HodViews.list_eleve_classe_generate_pdf, name='list_eleve_classe_generate_pdf'),
+    path('liste-prof-generate-pdf/', HodViews.generate_professeur_list_pdf, name='generate_professeur_list_pdf'),
     path('liste-eleve-classe-notes-pdf/<int:classe_id>/', HodViews.list_de_note_classe, name='list_eleve_classe_note_pdf'),
     
 
@@ -179,6 +243,10 @@ urlpatterns = [
 
     path('prof_choose_Classe_To_Add_Notes', ProfesseurViews.choose_Classe_To_Add_Notes,name="prof_choose_Classe_To_Add_Notes"),
     path('prof_add_note/<str:classe_id>', ProfesseurViews.add_note,name="prof_add_note"),
+
+    path('prof_choose_Classe_To_View_Notes', ProfesseurViews.choose_Classe_To_View_Notes,name="prof_choose_Classe_To_View_Notes"),
+    path('prof_view_note/<int:classe_id>/', ProfesseurViews.view_note, name='prof_view_note'),
+    path('prof_create_note/<str:eleve_id>', ProfesseurViews.create_note,name="prof_create_note"),
 
 
 

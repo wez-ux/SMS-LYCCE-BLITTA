@@ -1,65 +1,313 @@
 {% extends 'hod_template/base_template.html' %}
 {% block page_title %}
-Manage Période
+Gestion des Périodes
 {% endblock page_title %}
+
 {% block main_content %}
-    <!-- Main content -->
-    <section class="content">
-      <div class="container-fluid">
+<section class="content">
+  <div class="container-fluid">
+    <!-- Messages d'alerte -->
+    {% if messages %}
+    <div class="row">
+      <div class="col-12">
+        {% for message in messages %}
+        <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+          {{ message }}
+          <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+            <span aria-hidden="true">&times;</span>
+          </button>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
 
+    <div class="row mb-3">
+      <div class="col-12">
+        <a href="{% url 'add_periode' %}" class="btn btn-primary">
+          <i class="fas fa-plus-circle"></i> Ajouter une Période
+        </a>
+      </div>
+    </div>
 
-           <div class="row">
-          <div class="col-12">
-            <div class="card">
-              <div class="card-header">
-                <h3 class="card-title">Liste des Périodes</h3>
-
-                <div class="card-tools">
-                  <div class="input-group input-group-sm" style="width: 150px;">
-                    <input type="text" name="table_search" class="form-control float-right" placeholder="Search">
-
-                    <div class="input-group-append">
-                      <button type="submit" class="btn btn-default"><i class="fas fa-search"></i></button>
-                    </div>
-                  </div>
+    <div class="row">
+      <div class="col-12">
+        <div class="card card-primary">
+          <div class="card-header">
+            <h3 class="card-title">
+              <i class="fas fa-calendar-alt mr-2"></i>
+              Liste des Périodes
+            </h3>
+            <div class="card-tools">
+              <div class="input-group input-group-sm" style="width: 250px;">
+                <input type="text" id="searchInput" class="form-control float-right" placeholder="Rechercher...">
+                <div class="input-group-append">
+                  <button type="button" class="btn btn-default" onclick="searchTable()">
+                    <i class="fas fa-search"></i>
+                  </button>
+                  <button type="button" class="btn btn-default" onclick="clearSearch()">
+                    <i class="fas fa-times"></i>
+                  </button>
                 </div>
               </div>
-              <!-- /.card-header -->
-              <div class="card-body">
-                <table id="example1" class="table table-bordered table-striped">
-                  <thead>
-                    <tr>
-                      <th>ID</th>
-                      <th>Période</th>
-                      <th>Année Scolaire</th>
-                      <th>Status</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                  {% for periode in periodes %}
-                    <tr>
-                      <td>{{ periode.id }}</td>
-                      <td>{{ periode.periode_name }}</td>
-                      <td>{{ periode.annee_scolaire }}</td>
-                      {% if periode.annee_scolaire.is_complete %}
-                      <td ><small class='badge badge-danger'> Fini </small></td>
-                      {% else %}
-                      <td ><small class='badge badge-success'>En cours </small></td>
-                      {% endif %}
-                      <td><a href="/edit_periode/{{ periode.id }}" class="btn btn-success">Edit</a></td>
-                    </tr>
-                  {% endfor %}
-                  </tbody>
-                </table>
-              </div>
-              <!-- /.card-body -->
             </div>
-            <!-- /.card -->
           </div>
+          <!-- /.card-header -->
+          <div class="card-body">
+            {% if periodes %}
+            <div class="table-responsive">
+              <table id="periodeTable" class="table table-bordered table-striped table-hover">
+                <thead class="thead-light">
+                  <tr>
+                    <th style="width: 5%">ID</th>
+                    <th style="width: 30%">Période</th>
+                    <th style="width: 30%">Année Scolaire</th>
+                    <th style="width: 15%">Statut</th>
+                    <th style="width: 20%">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {% for periode in periodes %}
+                  <tr>
+                    <td>{{ periode.id }}</td>
+                    <td>
+                      <strong>{{ periode.periode_name }}</strong>
+                    </td>
+                    <td>
+                      <div class="d-flex align-items-center">
+                        <span class="badge badge-info mr-2">
+                          {{ periode.annee_scolaire.nom }}
+                        </span>
+                        <small class="text-muted">
+                          {{ periode.annee_scolaire.session_start_year|date:"Y" }} - {{ periode.annee_scolaire.session_end_year|date:"Y" }}
+                        </small>
+                      </div>
+                    </td>
+                    <td>
+                      {% if periode.annee_scolaire.is_complete %}
+                      <span class="badge badge-danger">
+                        <i class="fas fa-lock"></i> Terminée
+                      </span>
+                      {% else %}
+                      <span class="badge badge-success">
+                        <i class="fas fa-play-circle"></i> En cours
+                      </span>
+                      {% endif %}
+                    </td>
+                    <td>
+                      <div class="btn-group" role="group">
+                        <!-- Bouton Modifier -->
+                        <a href="{% url 'edit_periode' periode.id %}" 
+                           class="btn btn-warning btn-sm" 
+                           title="Modifier"
+                           {% if periode.annee_scolaire.is_complete %}disabled{% endif %}>
+                          <i class="fas fa-edit"></i> Modifier
+                        </a>
+                        
+                        <!-- Bouton Supprimer -->
+                        <button type="button" 
+                                class="btn btn-danger btn-sm" 
+                                data-toggle="modal" 
+                                data-target="#deleteModal{{ periode.id }}"
+                                title="Supprimer"
+                                {% if periode.annee_scolaire.is_complete %}disabled{% endif %}>
+                          <i class="fas fa-trash"></i> Supprimer
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+
+                  <!-- Modal de confirmation de suppression -->
+                  <div class="modal fade" id="deleteModal{{ periode.id }}" tabindex="-1" role="dialog" aria-labelledby="deleteModalLabel{{ periode.id }}" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered" role="document">
+                      <div class="modal-content">
+                        <div class="modal-header bg-danger text-white">
+                          <h5 class="modal-title" id="deleteModalLabel{{ periode.id }}">
+                            <i class="fas fa-exclamation-triangle mr-2"></i>
+                            Confirmer la suppression
+                          </h5>
+                          <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                          </button>
+                        </div>
+                        <div class="modal-body">
+                          <div class="alert alert-warning">
+                            <i class="fas fa-exclamation-circle mr-2"></i>
+                            <strong>Attention :</strong> Cette action est irréversible !
+                          </div>
+                          
+                          <p>Êtes-vous sûr de vouloir supprimer la période :</p>
+                          <div class="text-center my-4">
+                            <h4 class="text-primary">{{ periode.periode_name }}</h4>
+                            <p class="mb-0">
+                              <span class="badge badge-info">
+                                {{ periode.annee_scolaire.nom }}
+                              </span>
+                            </p>
+                            <small class="text-muted">
+                              Année scolaire : {{ periode.annee_scolaire.session_start_year|date:"Y" }} - {{ periode.annee_scolaire.session_end_year|date:"Y" }}
+                            </small>
+                          </div>
+
+                          {% if periode.annee_scolaire.is_complete %}
+                          <div class="alert alert-danger">
+                            <i class="fas fa-ban mr-2"></i>
+                            Cette période ne peut pas être supprimée car l'année scolaire est terminée.
+                          </div>
+                          {% else %}
+                          <div class="alert alert-info">
+                            <i class="fas fa-info-circle mr-2"></i>
+                            La suppression de cette période pourrait affecter les notes et évaluations associées.
+                          </div>
+                          {% endif %}
+                        </div>
+                        <div class="modal-footer">
+                          <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                            <i class="fas fa-times"></i> Annuler
+                          </button>
+                          {% if not periode.annee_scolaire.is_complete %}
+                          <form method="POST" action="{% url 'delete_periode' periode.id %}" style="display: inline;">
+                            {% csrf_token %}
+                            <button type="submit" class="btn btn-danger">
+                              <i class="fas fa-trash"></i> Confirmer la suppression
+                            </button>
+                          </form>
+                          {% endif %}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Fin du Modal -->
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+            {% else %}
+            <div class="alert alert-info text-center">
+              <i class="fas fa-info-circle mr-2"></i>
+              Aucune période n'a été créée pour le moment.
+              <a href="{% url 'add_periode' %}" class="alert-link">Cliquez ici pour en ajouter une.</a>
+            </div>
+            {% endif %}
+          </div>
+          <!-- /.card-body -->
+          {% if periodes %}
+          <div class="card-footer">
+            <div class="row">
+              <div class="col-md-6">
+                <small class="text-muted">
+                  <i class="fas fa-info-circle"></i>
+                  Total : {{ periodes|length }} période(s)
+                </small>
+              </div>
+              <div class="col-md-6 text-right">
+                <small class="text-muted">
+                  Les périodes d'années terminées ne peuvent pas être modifiées ou supprimées.
+                </small>
+              </div>
+            </div>
+          </div>
+          {% endif %}
         </div>
       </div>
-    </section>
-    <!-- /.content -->
+    </div>
+  </div>
+</section>
 {% endblock main_content %}
 
+{% block extra_css %}
+<style>
+  .btn-group .btn {
+    margin-right: 5px;
+    border-radius: 4px;
+  }
+  
+  .btn-group .btn:last-child {
+    margin-right: 0;
+  }
+  
+  .btn-sm {
+    padding: 0.375rem 0.75rem;
+    font-size: 0.875rem;
+  }
+  
+  .table td, .table th {
+    vertical-align: middle;
+  }
+  
+  .badge {
+    font-size: 0.85em;
+    padding: 0.4em 0.8em;
+  }
+  
+  .table-hover tbody tr:hover {
+    background-color: rgba(0, 0, 0, 0.03);
+  }
+  
+  .card-footer {
+    background-color: #f8f9fa;
+    border-top: 1px solid #dee2e6;
+  }
+</style>
+{% endblock extra_css %}
+
+{% block extra_js %}
+<script>
+  // Fonction de recherche dans le tableau
+  function searchTable() {
+    const input = document.getElementById('searchInput');
+    const filter = input.value.toUpperCase();
+    const table = document.getElementById('periodeTable');
+    const tr = table.getElementsByTagName('tr');
+    
+    for (let i = 1; i < tr.length; i++) {
+      const tdPériode = tr[i].getElementsByTagName('td')[1];
+      const tdAnnee = tr[i].getElementsByTagName('td')[2];
+      
+      if (tdPériode || tdAnnee) {
+        const txtValuePériode = tdPériode.textContent || tdPériode.innerText;
+        const txtValueAnnee = tdAnnee.textContent || tdAnnee.innerText;
+        
+        if (txtValuePériode.toUpperCase().indexOf(filter) > -1 || 
+            txtValueAnnee.toUpperCase().indexOf(filter) > -1) {
+          tr[i].style.display = '';
+        } else {
+          tr[i].style.display = 'none';
+        }
+      }
+    }
+  }
+  
+  // Fonction pour effacer la recherche
+  function clearSearch() {
+    document.getElementById('searchInput').value = '';
+    const table = document.getElementById('periodeTable');
+    const tr = table.getElementsByTagName('tr');
+    
+    for (let i = 1; i < tr.length; i++) {
+      tr[i].style.display = '';
+    }
+  }
+  
+  // Recherche en temps réel
+  document.getElementById('searchInput').addEventListener('keyup', searchTable);
+  
+  // Initialiser DataTable si disponible
+  $(document).ready(function() {
+    if ($.fn.DataTable) {
+      $('#periodeTable').DataTable({
+        "paging": true,
+        "lengthChange": true,
+        "searching": true,
+        "ordering": true,
+        "info": true,
+        "autoWidth": false,
+        "responsive": true,
+        "language": {
+          "url": "//cdn.datatables.net/plug-ins/1.10.25/i18n/French.json"
+        }
+      });
+    }
+  });
+</script>
+{% endblock extra_js %}

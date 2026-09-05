@@ -1,156 +1,497 @@
 {% extends 'hod_template/base_template.html' %}
+{% load static %}
+
 {% block page_title %}
-Voici les Notes de {{ classe.classe_name }}
+Gestion des Notes - {{ classe.classe_name }}
 {% endblock page_title %}
+
 {% block main_content %}
 
 <section class="content">
     <div class="container-fluid">
-      <div class="form-group">
-        {% if messages %}
-          {% for message in messages %}
-          {% if message.tags == 'error' %}
-          <div class="alert alert-danger" style="margin-top:10px">{{ message }}</div>
-          {% endif %}
-          {% if message.tags == 'success' %}
-          <div class="alert alert-success" style="margin-top:10px">{{ message }}</div>
-          {% endif %}
-          {% endfor %}
-        {% endif %}
-      </div>
-        <div class="form-group">
-            <script>
-                {% if messages %}
-                  {% for message in messages %}
-                    {% if message.tags == 'error' %}
-                    toastr.error("{{ message }}");
-                    {% endif %}
-                    {% if message.tags == 'success' %}
-                    toastr.success("{{ message }}");
-                    {% endif %}
-                  {% endfor %}
-                {% endif %}
-            </script>
+        <!-- Messages Alerts -->
+        <div class="messages-container">
+            {% if messages %}
+                {% for message in messages %}
+                    <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+                        {{ message }}
+                        <button type="button" class="close" data-dismiss="alert" aria-label="Close">
+                            <span aria-hidden="true">&times;</span>
+                        </button>
+                    </div>
+                {% endfor %}
+            {% endif %}
         </div>
 
-      <div class="row">
-        <div class="col-12">
-          <div class="card card-primary">
-            <div class="card-header">
-              <h3 class="card-title">Voir les Notes de {{ classe.classe_name }} </h3>
-            </div>
-            <div class="card-body">
-                <form method="get" action="" enctype="multipart/form-data" role="form">
-                    
-                    <div class="row">
-                      <div class="col-sm-3">
-                        <div class="form-group">
-                          <label for="id_classe">Classe</label>
-                          <input type="text" class="form-control" id="id_classe" name="classe" value="{{ classe.classe_name }}" readonly >
-                        </div>
-                      </div>
-                      <div class="col-sm-3">
-                        <div class="form-group">
-                            <label for="trimestre">Trimestre</label>
-                            <select class="form-control" name="trimestre" id="trimestre" required>
-                                <option value="">-----------</option>
-                                {% for trimestre in trimestres %}
-                                    <option value="{{ trimestre.id }}" {% if trimestre.id == trimestre_selected.id %}selected{% endif %}>{{ trimestre.periode_name }}</option>
-                                {% endfor %}
-                            </select>
-                        </div>
-                      </div>
-                      <div class="col-sm-3">
-                        <div class="form-group">
-                          <label for="matiere">matiere</label>
-                          <select class="form-control" name="matiere" id="matiere" required>
-                              <option value="">-----------</option>
-                              {% for matiere in matieres %}
-                                  <option value="{{ matiere.id }}" {% if matiere.id == matiere_selected.id %}selected{% endif %}>{{ matiere.matiere_name }}</option>
-                              {% endfor %}
-                          </select>
-                        </div>
-                      </div>
-                      <div class="col-sm-3">
-                        <div class="form-group">
-                          <label for="numero_matiere">Valider Pour voir les Notes</label>
-                          <button type="submit" class="btn btn-primary form-control">Voir les Notes</button>
-                        </div>
-                      </div>    
-                    </div>
-                </form>
+        <!-- Sélection du Trimestre (Étape 1) -->
+        <div class="row mb-4">
+          <div class="col-md-12">
+              <div class="card card-primary">
+                  <div class="card-header">
+                      <h3 class="card-title">
+                          <i class="fas fa-calendar-alt mr-2"></i>
+                          Sélection du Trimestre
+                      </h3>
+                  </div>
+                  <div class="card-body">
+                      <form id="trimestreSelectionForm" method="GET" action="">
+                          <input type="hidden" name="classe_id" value="{{ classe.id }}">
+                          
+                          <div class="row align-items-end">
+                              <div class="col-md-4">
+                                  <div class="form-group">
+                                      <label for="classe_select">Classe</label>
+                                      <input type="text" class="form-control" 
+                                            value="{{ classe.classe_name }}" readonly>
+                                  </div>
+                              </div>
+                              <div class="col-md-4">
+                                  <div class="form-group">
+                                      <label for="trimestre_select">Trimestre *</label>
+                                      <select class="form-control select2" name="trimestre" 
+                                              id="trimestre_select" required>
+                                          <option value="">Sélectionnez un trimestre</option>
+                                          {% for trimestre in trimestres %}
+                                              <option value="{{ trimestre.id }}" 
+                                                  {% if trimestre.id == trimestre_selected.id %}selected{% endif %}
+                                                  data-is-complete="{{ trimestre.is_complete|yesno:'true,false' }}">
+                                                  {{ trimestre.periode_name }}
+                                                  {% if trimestre.is_complete %}
+                                                      (Clôturé)
+                                                  {% endif %}
+                                              </option>
+                                          {% endfor %}
+                                      </select>
+                                  </div>
+                              </div>
+                              <div class="col-md-4">
+                                  <div class="form-group">
+                                      <label>&nbsp;</label>
+                                      <button type="submit" class="btn btn-primary btn-block" id="btnSelectTrimestre">
+                                          <i class="fas fa-check mr-2"></i>Sélectionner
+                                      </button>
+                                  </div>
+                              </div>
+                          </div>
+                      </form>
+                  </div>
+              </div>
+          </div>
+      </div>
 
-                    <!-- Section des matières avec des notes existantes -->
-                    <div class="col-sm-12">
-                        <div class="form-group">
-                            <label for="matieres_existantes">Matières ayant déjà des notes pour ce trimestre</label>
-                            <div id="matieres_existantes">
-                                {% for matiere in matieres %}
-                                    <div class="form-check">
-                                        <input class="form-check-input" type="checkbox" value="{{ matiere.id }}" id="matiere_existante_{{ matiere.id }}" name="matieres_existantes[]" disabled
-                                        {% if matiere.possede_deja_notes %}checked{% endif %}>
-                                        <label class="form-check-label" for="matiere_existante_{{ matiere.id }}">
-                                            {{ matiere.matiere_name }}
-                                        </label>
+        <!-- Panneau d'information du trimestre -->
+        <div class="row mb-4" id="trimestreInfoPanel" {% if not trimestre_selected %}style="display: none;"{% endif %}>
+            <div class="col-md-12">
+                <div class="card {% if trimestre_selected.is_complete %}card-danger{% else %}card-success{% endif %}">
+                    <div class="card-header">
+                        <h3 class="card-title">
+                            <i class="fas fa-info-circle mr-2"></i>
+                            Informations du Trimestre
+                        </h3>
+                    </div>
+                    <div class="card-body">
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="info-box">
+                                    <span class="info-box-icon bg-info">
+                                        <i class="fas fa-school"></i>
+                                    </span>
+                                    <div class="info-box-content">
+                                        <span class="info-box-text">Classe</span>
+                                        <span class="info-box-number">{{ classe.classe_name }}</span>
                                     </div>
-                                {% endfor %}
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="info-box">
+                                    <span class="info-box-icon 
+                                        {% if trimestre_selected.is_complete %}bg-danger{% else %}bg-success{% endif %}">
+                                        <i class="fas fa-calendar"></i>
+                                    </span>
+                                    <div class="info-box-content">
+                                        <span class="info-box-text">Trimestre</span>
+                                        <span class="info-box-number">{{ trimestre_selected.periode_name }}</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="info-box">
+                                    <span class="info-box-icon 
+                                        {% if trimestre_selected.is_complete %}bg-danger{% else %}bg-warning{% endif %}">
+                                        <i class="fas fa-lock"></i>
+                                    </span>
+                                    <div class="info-box-content">
+                                        <span class="info-box-text">Statut</span>
+                                        <span class="info-box-number">
+                                            {% if trimestre_selected.is_complete %}
+                                                <span class="badge badge-danger">CLÔTURÉ</span>
+                                            {% else %}
+                                                <span class="badge badge-success">OUVERT</span>
+                                            {% endif %}
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="info-box">
+                                    <span class="info-box-icon bg-primary">
+                                        <i class="fas fa-user-graduate"></i>
+                                    </span>
+                                    <div class="info-box-content">
+                                        <span class="info-box-text">Élèves</span>
+                                        <span class="info-box-number">{{ eleves|length }}</span>
+                                    </div>
+                                </div>
                             </div>
                         </div>
                     </div>
-                    <hr>
-                    <h2>Voici les Notes de : {{ matiere_selected.matiere_name }}</h2>
-                    <hr>
-                    
-                    <table id="example1" class="table table-bordered table-striped">
-                        <thead>
-                            <tr>
-                                <th>Élève</th>
-                                <th>Évaluations de Classe</th>
-                                <th>Devoir</th>
-                                <th>Composition</th>
-                                <th>Moyenne</th>
-                                <th>Rang</th>
-                                <th>Action</th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                          {% for eleve in eleves %}
-                          <tr>
-                            <td><strong>{{ eleve.admin.first_name }} {{ eleve.admin.last_name }}</strong></td>
-                            <td>{{ eleve.evaluation_classe|default:"None" }}</td>
-                            <td>{{ eleve.devoir|default:"None" }}</td>
-                            <td>{{ eleve.composition|default:"None" }}</td>
-                            <td>{{ eleve.moyenne_matiere|default:"None" }}</td>
-                            <td>{{ eleve.rang_matiere|default:"None" }}</td>
-                            <td class="text-center">
-                              <div class="btn-group">
-                                <button type="button" class="btn btn-primary dropdown-toggle" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
-                                  Actions
-                                </button>
-                                <div class="dropdown-menu">
-                                  {% if eleve.note_id %}
-                                  <a class="dropdown-item" href="#" data-toggle="modal" data-target="#modalEdit{{ eleve.note_id }}">Modifier</a>
-                                  <a class="dropdown-item" href="#" data-toggle="modal" data-target="#modalView{{ eleve.note_id }}">Afficher</a>
-                                  <a class="dropdown-item" href="#" data-toggle="modal" data-target="#modalDelete{{ eleve.note_id }}">Supprimer</a>
-                                  {% else %}
-                                  <a class="dropdown-item" href="#" data-toggle="modal" data-target="#modalCreate{{ eleve.id }}">Ajouter Note</a>
-                                  {% endif %}
-                                </div>
-                              </div>
-                            </td>
-                          </tr>
-                        {% endfor %}
-
-                      </tbody>                      
-                    </table>
-                    <hr>    
+                </div>
             </div>
-          </div>
         </div>
-      </div>
+
+        <!-- Actions de Calcul (uniquement si trimestre sélectionné) -->
+        {% if trimestre_selected %}
+            <div class="row mb-4" id="calculActionsPanel">
+                <div class="col-md-12">
+                    <div class="card card-info">
+                        <div class="card-header">
+                            <h3 class="card-title">
+                                <i class="fas fa-calculator mr-2"></i>
+                                Actions de Calcul
+                            </h3>
+                            {% if trimestre_selected.is_complete %}
+                                <div class="card-tools">
+                                    <span class="badge badge-danger">
+                                        <i class="fas fa-lock mr-1"></i>Trimestre Clôturé
+                                    </span>
+                                </div>
+                            {% endif %}
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                <!-- Calcul des Moyennes Notes -->
+                                <div class="col-md-4 mb-3">
+                                    <div class="card card-warning h-100">
+                                        <div class="card-body text-center">
+                                            <i class="fas fa-calculator fa-3x mb-3"></i>
+                                            <h5>Recalculer Moyennes</h5>
+                                            <p class="text-muted small">
+                                                Calcule les moyennes par matière pour chaque élève
+                                            </p>
+                                            <form method="POST" action="{% url 'precompute_notes' %}" 
+                                                  class="calcul-form"
+                                                  data-confirm="Voulez-vous vraiment recalculer toutes les moyennes des notes ?">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="trimestre_id" value="{{ trimestre_selected.id }}">
+                                                <input type="hidden" name="classe_id" value="{{ classe.id }}">
+                                                <button type="submit" 
+                                                        class="btn btn-warning btn-block"
+                                                        {% if trimestre_selected.is_complete %}disabled{% endif %}>
+                                                    <i class="fas fa-play mr-2"></i>Exécuter
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Calcul des Moyennes Trimestrielles -->
+                                <div class="col-md-4 mb-3">
+                                    <div class="card card-primary h-100">
+                                        <div class="card-body text-center">
+                                            <i class="fas fa-chart-bar fa-3x mb-3"></i>
+                                            <h5>Moyennes Trimestrielles</h5>
+                                            <p class="text-muted small">
+                                                Calcule les moyennes générales par élève
+                                            </p>
+                                            <form method="POST" action="{% url 'precompute_moyennes' %}" 
+                                                  class="calcul-form"
+                                                  data-confirm="Voulez-vous vraiment calculer les moyennes trimestrielles ?">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="trimestre_id" value="{{ trimestre_selected.id }}">
+                                                <input type="hidden" name="classe_id" value="{{ classe.id }}">
+                                                <button type="submit" 
+                                                        class="btn btn-primary btn-block"
+                                                        {% if trimestre_selected.is_complete %}disabled{% endif %}>
+                                                    <i class="fas fa-play mr-2"></i>Exécuter
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <!-- Calcul des Rangs -->
+                                <div class="col-md-4 mb-3">
+                                    <div class="card card-success h-100">
+                                        <div class="card-body text-center">
+                                            <i class="fas fa-sort-numeric-down fa-3x mb-3"></i>
+                                            <h5>Calcul des Rangs</h5>
+                                            <p class="text-muted small">
+                                                Calcule les rangs par matière et général
+                                            </p>
+                                            <form method="POST" action="{% url 'precompute_rangs' %}" 
+                                                  class="calcul-form"
+                                                  data-confirm="Voulez-vous vraiment calculer tous les rangs ?">
+                                                {% csrf_token %}
+                                                <input type="hidden" name="trimestre_id" value="{{ trimestre_selected.id }}">
+                                                <input type="hidden" name="classe_id" value="{{ classe.id }}">
+                                                <button type="submit" 
+                                                        class="btn btn-success btn-block"
+                                                        {% if trimestre_selected.is_complete %}disabled{% endif %}>
+                                                    <i class="fas fa-play mr-2"></i>Exécuter
+                                                </button>
+                                            </form>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Actions de Clôture/Déverrouillage -->
+            <div class="row mb-4" id="clotureActionsPanel">
+                <div class="col-md-12">
+                    <div class="card {% if trimestre_selected.is_complete %}card-danger{% else %}card-dark{% endif %}">
+                        <div class="card-header">
+                            <h3 class="card-title">
+                                <i class="fas fa-lock mr-2"></i>
+                                Gestion de Clôture
+                            </h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="row">
+                                {% if not trimestre_selected.is_complete %}
+                                    <!-- Bouton de Clôture -->
+                                    <div class="col-md-6">
+                                        <div class="card card-danger h-100">
+                                            <div class="card-body text-center">
+                                                <i class="fas fa-lock fa-3x mb-3 text-danger"></i>
+                                                <h5 class="text-danger">Clôturer le Trimestre</h5>
+                                                <p class="text-muted small">
+                                                    Exécute tous les calculs et verrouille le trimestre
+                                                </p>
+                                                <form method="POST" action="{% url 'cloturer_trimestre' %}" 
+                                                      id="clotureForm">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="trimestre_id" value="{{ trimestre_selected.id }}">
+                                                    <input type="hidden" name="classe_id" value="{{ classe.id }}">
+                                                    <button type="submit" 
+                                                            class="btn btn-danger btn-block btn-lg"
+                                                            id="btnCloturer">
+                                                        <i class="fas fa-lock mr-2"></i>
+                                                        CLÔTURER LE TRIMESTRE
+                                                    </button>
+                                                </form>
+                                            </div>
+                                        </div>
+                                    </div>
+                                {% endif %}
+
+                                <!-- Déverrouillage -->
+                                <div class="col-md-6">
+                                    <div class="card card-secondary h-100">
+                                        <div class="card-body text-center">
+                                            <i class="fas fa-unlock fa-3x mb-3"></i>
+                                            <h5>Déverrouiller le Trimestre</h5>
+                                            <p class="text-muted small">
+                                                Réouvrir le trimestre pour modifications
+                                            </p>
+                                            {% if trimestre_selected.is_complete %}
+                                                <form method="POST" action="{% url 'deverrouiller_trimestre' %}" 
+                                                      id="deverrouillerForm">
+                                                    {% csrf_token %}
+                                                    <input type="hidden" name="trimestre_id" value="{{ trimestre_selected.id }}">
+                                                    <input type="hidden" name="classe_id" value="{{ classe.id }}">
+                                                    <button type="submit" 
+                                                            class="btn btn-secondary btn-block btn-lg"
+                                                            id="btnDeverrouiller"
+                                                            data-confirm="Voulez-vous vraiment déverrouiller ce trimestre ? Les modifications seront à nouveau possibles.">
+                                                        <i class="fas fa-unlock mr-2"></i>
+                                                        DÉVERROUILLER
+                                                    </button>
+                                                </form>
+                                            {% else %}
+                                                <button type="button" class="btn btn-outline-secondary btn-block btn-lg" disabled>
+                                                    <i class="fas fa-unlock mr-2"></i>
+                                                    TRIMESTRE OUVERT
+                                                </button>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recherche par Matière -->
+            <div class="row mb-4">
+                <div class="col-md-12">
+                    <div class="card card-primary">
+                        <div class="card-header">
+                            <h3 class="card-title">
+                                <i class="fas fa-search mr-2"></i>
+                                Recherche par Matière
+                            </h3>
+                        </div>
+                        <div class="card-body">
+                            <form method="get" action="" id="matiereSearchForm">
+                              <input type="hidden" name="classe_id" value="{{ classe.id }}">
+                                {% if trimestre_selected %}
+                                    <input type="hidden" name="trimestre" value="{{ trimestre_selected.id }}">
+                                {% endif %}
+                                <div class="row">
+                                    <div class="col-md-4">
+                                        <div class="form-group">
+                                            <label for="matiere_select">Matière</label>
+                                            <select class="form-control select2" name="matiere" id="matiere_select" required>
+                                                <option value="">Sélectionnez une matière</option>
+                                                {% for matiere in matieres %}
+                                                    <option value="{{ matiere.id }}" 
+                                                        {% if matiere.id == matiere_selected.id %}selected{% endif %}>
+                                                        {{ matiere.matiere_name }}
+                                                    </option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-2">
+                                        <div class="form-group">
+                                            <label>&nbsp;</label>
+                                            <button type="submit" class="btn btn-primary btn-block" 
+                                                    {% if trimestre_selected.is_complete %}disabled{% endif %}>
+                                                <i class="fas fa-eye mr-2"></i>Voir Notes
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <div class="col-md-6">
+                                        <div class="form-group">
+                                            <label>Matières avec notes existantes</label>
+                                            <div class="matieres-list">
+                                                {% for matiere in matieres %}
+                                                    {% if matiere.possede_deja_notes %}
+                                                        <span class="badge badge-success mr-2 mb-2">
+                                                            <i class="fas fa-check mr-1"></i>
+                                                            {{ matiere.matiere_name }}
+                                                        </span>
+                                                    {% endif %}
+                                                {% endfor %}
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Tableau des Notes (uniquement si matière sélectionnée) -->
+            {% if matiere_selected %}
+                <div class="row">
+                    <div class="col-md-12">
+                        <div class="card card-primary">
+                            <div class="card-header">
+                                <h3 class="card-title">
+                                    <i class="fas fa-list-alt mr-2"></i>
+                                    Notes - {{ matiere_selected.matiere_name }}
+                                </h3>
+                                <div class="card-tools">
+                                    <span class="badge badge-primary">
+                                        {{ eleves|length }} élèves
+                                    </span>
+                                </div>
+                            </div>
+                            <div class="card-body">
+                                <div class="table-responsive">
+                                    <table class="table table-bordered table-striped table-hover">
+                                        <thead class="thead-dark">
+                                            <tr>
+                                                <th>Élève</th>
+                                                <th>Évaluations</th>
+                                                <th>Devoir</th>
+                                                <th>Composition</th>
+                                                <th>Moyenne</th>
+                                                <th>Rang</th>
+                                                <th>Actions</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for eleve in eleves %}
+                                            <tr>
+                                                <td>
+                                                    <strong>{{ eleve.admin.first_name }} {{ eleve.admin.last_name }}</strong>
+                                                        {% if eleve.aptitude_sport == "Inapte" %}
+                                                            <span class="badge badge-warning inapte-label" >INAPTE (EPS)</span>
+                                                        {% endif %}
+                                                </td>
+                                                <td>{{ eleve.evaluation_classe|default:"-" }}</td>
+                                                <td>{{ eleve.devoir|default:"-" }}</td>
+                                                <td>{{ eleve.composition|default:"-" }}</td>
+                                                <td>
+                                                    <span class="badge 
+                                                        {% if eleve.moyenne_matiere >= 10 %}badge-success
+                                                        {% elif eleve.moyenne_matiere >= 8 %}badge-warning
+                                                        {% else %}badge-danger{% endif %}">
+                                                        {{ eleve.moyenne_matiere|default:"-" }}
+                                                    </span>
+                                                </td>
+                                                <td>
+                                                    <span class="badge badge-info">
+                                                        {{ eleve.rang_matiere|default:"-" }}
+                                                    </span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <div class="btn-group">
+                                                        {% if eleve.note_id %}
+                                                            <!-- Modifier -->
+                                                            <button type="button" class="btn btn-sm btn-warning"
+                                                                    data-toggle="modal" 
+                                                                    data-target="#modalEdit{{ eleve.note_id }}"
+                                                                    {% if trimestre_selected.is_complete %}disabled{% endif %}>
+                                                                <i class="fas fa-edit"></i>
+                                                            </button>
+                                                            <!-- Voir -->
+                                                            <button type="button" class="btn btn-sm btn-info"
+                                                                    data-toggle="modal" 
+                                                                    data-target="#modalView{{ eleve.note_id }}">
+                                                                <i class="fas fa-eye"></i>
+                                                            </button>
+                                                            <!-- Supprimer -->
+                                                            <button type="button" class="btn btn-sm btn-danger"
+                                                                    data-toggle="modal" 
+                                                                    data-target="#modalDelete{{ eleve.note_id }}"
+                                                                    {% if trimestre_selected.is_complete %}disabled{% endif %}>
+                                                                <i class="fas fa-trash"></i>
+                                                            </button>
+                                                        {% else %}
+                                                            <!-- Ajouter -->
+                                                            <button type="button" class="btn btn-sm btn-success"
+                                                                    data-toggle="modal" 
+                                                                    data-target="#modalCreate{{ eleve.id }}"
+                                                                    {% if trimestre_selected.is_complete %}disabled{% endif %}>
+                                                                <i class="fas fa-plus"></i> Ajouter
+                                                            </button>
+                                                        {% endif %}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            {% endif %}
+        {% endif %}
     </div>
-  </section>
-  {% for note in notes %}
+</section>
+
+{% for note in notes %}
     <!-- Modal Modifier -->
     <div class="modal fade" id="modalEdit{{ note.id }}" tabindex="-1" role="dialog" aria-labelledby="modalEditLabel{{ note.id }}" aria-hidden="true">
       <div class="modal-dialog" role="document">
@@ -284,4 +625,96 @@ Voici les Notes de {{ classe.classe_name }}
     </div>
     {% endfor %}
 
+<!-- Scripts JavaScript -->
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    // Gestion de la sélection du trimestre
+    const trimestreSelect = document.getElementById('trimestre_select');
+    const trimestreInfoPanel = document.getElementById('trimestreInfoPanel');
+    
+    if (trimestreSelect) {
+        trimestreSelect.addEventListener('change', function() {
+            const selectedOption = this.options[this.selectedIndex];
+            if (selectedOption.value) {
+                trimestreInfoPanel.style.display = 'block';
+            } else {
+                trimestreInfoPanel.style.display = 'none';
+            }
+        });
+    }
+
+    // Vérification automatique du statut de clôture
+    function checkTrimestreStatus() {
+        const isComplete = "{{ trimestre_selected.is_complete|yesno:'true,false' }}" === 'true';
+        
+        if (isComplete) {
+            // Désactiver tous les formulaires sauf deverrouiller
+            document.querySelectorAll('.calcul-form button[type="submit"]').forEach(btn => {
+                btn.disabled = true;
+                btn.classList.remove('btn-warning', 'btn-primary', 'btn-success');
+                btn.classList.add('btn-secondary');
+                btn.innerHTML = '<i class="fas fa-lock mr-2"></i>Trimestre Clôturé';
+            });
+            
+            // Désactiver le formulaire de recherche matière
+            const matiereFormBtn = document.querySelector('#matiereSearchForm button[type="submit"]');
+            if (matiereFormBtn) {
+                matiereFormBtn.disabled = true;
+                matiereFormBtn.classList.add('btn-secondary');
+            }
+            
+            // Cacher le bouton de clôture
+            const btnCloturer = document.getElementById('btnCloturer');
+            if (btnCloturer) {
+                btnCloturer.style.display = 'none';
+            }
+        }
+    }
+
+    // Confirmation pour les formulaires
+    document.querySelectorAll('.calcul-form').forEach(form => {
+        form.addEventListener('submit', function(e) {
+            const confirmMsg = this.getAttribute('data-confirm');
+            if (!confirm(confirmMsg)) {
+                e.preventDefault();
+            }
+        });
+    });
+
+    // Confirmation pour la clôture
+    const clotureForm = document.getElementById('clotureForm');
+    if (clotureForm) {
+        clotureForm.addEventListener('submit', function(e) {
+            if (!confirm('ATTENTION : Cette action exécutera tous les calculs et verrouillera définitivement le trimestre. Êtes-vous sûr ?')) {
+                e.preventDefault();
+            } else {
+                // Ajouter un indicateur de chargement
+                const btn = this.querySelector('button[type="submit"]');
+                btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Clôture en cours...';
+                btn.disabled = true;
+            }
+        });
+    }
+
+    // Confirmation pour le déverrouillage
+    const deverrouillerForm = document.getElementById('deverrouillerForm');
+    if (deverrouillerForm) {
+        deverrouillerForm.addEventListener('submit', function(e) {
+            if (!confirm('Voulez-vous vraiment déverrouiller ce trimestre ? Les modifications seront à nouveau possibles.')) {
+                e.preventDefault();
+            }
+        });
+    }
+
+    // Initialiser les sélecteurs avec Select2
+    $('.select2').select2({
+        theme: 'bootstrap4'
+    });
+
+    // Vérifier le statut au chargement
+    checkTrimestreStatus();
+});
+</script>
+
 {% endblock main_content %}
+  

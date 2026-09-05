@@ -19,12 +19,12 @@ Voici les classes
             </div>
             <!-- /.card-header -->
             <div class="card-body">
-                <h2 class="fw-bolder">Choisir une classe Pour voir ou modifier les Notes</h2>
+                <h2 class="fw-bolder">Choisir une classe pour les Notes</h2>
                 <hr>
                 <div class="row justify-content-center">
                     {% for classe in classes %}
                     <div class="col-lg-3 col-md-6 col-sm-12 col-xs-12 px-1 pb-2">
-                        <a href="{% url 'view_note' classe.id %}">
+                        <a href="{% url 'prof_view_note' classe.id %}">
                         <div class="card card-default rounded-0 shadow bg-primary bg-gradient border-0 text-light">
                             
                             <div class="card-body">

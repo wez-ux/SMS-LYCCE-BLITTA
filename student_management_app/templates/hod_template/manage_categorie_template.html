@@ -32,7 +32,67 @@ Liste de Catégorie des Matières
                       <tr>
                         <td>{{ categorie.id }}</td>
                         <td>{{ categorie.nom }}</td>
-                        <td><a href="/edit_categorie_matiere/{{ categorie.id }}" class="btn btn-success">Edit</a></td>
+                        <td>
+                        <a href="/edit_categorie_matiere/{{ categorie.id }}" class="btn btn-success btn-sm">
+                          <i class="fas fa-edit"></i>
+                        </a>
+
+                        <!-- Bouton suppression -->
+                        <button
+                          class="btn btn-danger btn-sm"
+                          data-toggle="modal"
+                          data-target="#deleteModal{{ categorie.id }}"
+                        >
+                          <i class="fas fa-trash"></i>
+                        </button>
+
+                        <!-- Modal -->
+                        <div
+                          class="modal fade"
+                          id="deleteModal{{ categorie.id }}"
+                          tabindex="-1"
+                          role="dialog"
+                          aria-labelledby="deleteModalLabel{{ categorie.id }}"
+                          aria-hidden="true"
+                        >
+                          <div class="modal-dialog modal-dialog-centered" role="document">
+                            <div class="modal-content">
+
+                              <div class="modal-header bg-danger">
+                                <h5 class="modal-title text-white">
+                                  Confirmation de suppression
+                                </h5>
+                                <button type="button" class="close text-white" data-dismiss="modal">
+                                  <span>&times;</span>
+                                </button>
+                              </div>
+
+                              <div class="modal-body">
+                                Êtes-vous sûr de vouloir supprimer la catégorie :
+                                <strong>{{ categorie.nom }}</strong> ?
+                                <br>
+                                <span class="text-danger">
+                                  Cette action est irréversible.
+                                </span>
+                              </div>
+
+                              <div class="modal-footer">
+                                <button type="button" class="btn btn-secondary" data-dismiss="modal">
+                                  Annuler
+                                </button>
+                                <a
+                                  href="{% url 'delete_categorie_matiere' categorie.id %}"
+                                  class="btn btn-danger"
+                                >
+                                  Supprimer
+                                </a>
+                              </div>
+
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+
                       </tr>
                     {% endfor %}
                   </tbody>

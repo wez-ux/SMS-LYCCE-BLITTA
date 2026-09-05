@@ -80,7 +80,20 @@ Liste des Professeurs
                     </tr>
                   {% endfor %}
                   </tbody>
-                </table>
+                </table><br>
+                <form action="{% url 'export_professeurs_excel' %}"
+                      method="get"
+                      class="form-inline float-right mr-2">
+                    <button class="btn btn-success" type="submit">
+                        <i class="fas fa-file-excel"></i> Exporter en Excel
+                    </button>
+                </form>
+
+                <form action="{% url 'generate_professeur_list_pdf' %}" method="get" class="form-inline float-right">
+                                {% csrf_token %}
+                                <input type="hidden" name="annee_scolaire" value="{{ annee_scolaire_selected.id }}">
+                                <button class="btn btn-primary" type="submit">Imprimer la liste des Prof</button>
+                            </form>
               </div>
               <!-- /.card-body -->
             </div>

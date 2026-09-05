@@ -1,0 +1,291 @@
+{% extends 'hod_template/base_template.html' %}
+{% load static %}
+
+{% block page_title %}
+Sélection de la Classe et du Trimestre | Gestion des Notes
+{% endblock page_title %}
+
+
+
+
+
+{% block main_content %}
+
+<style>
+    .selection-section {
+        max-width: 800px;
+        margin: 0 auto;
+        padding: 2rem 1rem;
+    }
+    
+    .form-card {
+        background: white;
+        border-radius: 12px;
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+        border: 1px solid #e0e0e0;
+        overflow: hidden;
+    }
+    
+    .card-header {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        padding: 1.5rem 2rem;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    
+    .card-title {
+        font-size: 1.4rem;
+        font-weight: 600;
+        margin: 0;
+        text-align: center;
+    }
+    
+    .card-body {
+        padding: 2rem;
+    }
+    
+    .form-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 1.8rem;
+        margin-bottom: 2rem;
+    }
+    
+    @media (min-width: 768px) {
+        .form-grid {
+            grid-template-columns: 1fr 1fr;
+            gap: 2rem;
+        }
+    }
+    
+    .form-group {
+        margin-bottom: 0;
+    }
+    
+    .form-label {
+        display: block;
+        margin-bottom: 0.6rem;
+        font-weight: 500;
+        color: #333;
+        font-size: 1rem;
+    }
+    
+    .required-indicator {
+        color: #e53e3e;
+        margin-left: 4px;
+    }
+    
+    /* === SELECT SIMPLE & LISIBLE === */
+    .select-control {
+        width: 100%;
+        height: 42px;              /* hauteur claire */
+        padding: 6px 10px;         /* padding raisonnable */
+        font-size: 15px;
+        line-height: 1.4;
+        color: #333;
+        background-color: #fff;
+        border: 1px solid #ccc;
+        border-radius: 4px;
+
+        /* important pour éviter les bugs */
+        appearance: auto;
+        -webkit-appearance: auto;
+        -moz-appearance: auto;
+    }
+
+    /* focus clair */
+    .select-control:focus {
+        outline: none;
+        border-color: #4a6cf7;
+        box-shadow: 0 0 0 2px rgba(74, 108, 247, 0.15);
+    }
+
+    /* options */
+    .select-control option {
+        color: #000;
+        background: #fff;
+    }
+
+    /* placeholder */
+    .select-control option[value=""][disabled] {
+        color: #777;
+    }
+
+    
+    /* Style pour les options normales */
+    .select-control option {
+        color: #333;
+        padding: 10px;
+        background-color: white;
+    }
+    
+    .form-actions {
+        text-align: center;
+        margin-top: 2rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid #eee;
+    }
+    
+    .submit-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.6rem;
+        padding: 0.9rem 2.5rem;
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        color: white;
+        border: none;
+        border-radius: 6px;
+        font-weight: 500;
+        font-size: 1rem;
+        cursor: pointer;
+        transition: all 0.2s ease;
+    }
+    
+    .submit-btn:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+    }
+    
+    .submit-btn:active {
+        transform: translateY(0);
+    }
+    
+    .card-footer {
+        padding: 1.2rem 2rem;
+        background-color: #f9f9f9;
+        border-top: 1px solid #eee;
+        text-align: center;
+    }
+    
+    .footer-note {
+        color: #666;
+        font-size: 0.9rem;
+        margin: 0;
+        line-height: 1.5;
+    }
+    
+    /* Animation pour le chargement */
+    @keyframes pulse {
+        0% { opacity: 1; }
+        50% { opacity: 0.7; }
+        100% { opacity: 1; }
+    }
+    
+    .loading {
+        animation: pulse 1.5s infinite;
+    }
+</style>
+
+
+<div class="page-header">
+    <h1 class="page-title">Gestion des Notes Disciplinaires</h1>
+    <p class="page-subtitle">Sélectionnez une classe et un trimestre pour accéder aux évaluations</p>
+</div>
+
+<section class="selection-section">
+    <div class="card form-card">
+        <div class="card-header">
+            <h2 class="card-title">Critères de Sélection</h2>
+        </div>
+        
+        <div class="card-body">
+            <form method="get" action="{% url 'discipline_par_classe' %}" class="selection-form">
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label for="classe-select" class="form-label">
+                            <span class="label-text">Classe</span>
+                            <span class="required-indicator">*</span>
+                        </label>
+                        <select 
+                            id="classe-select" 
+                            name="classe_id" 
+                            class="form-control select-control"
+                            required
+                        >
+                            <option value="" disabled selected>Sélectionnez une classe</option>
+                            {% for classe in classes %}
+                                <option value="{{ classe.id }}" class="option-item">
+                                    {{ classe.classe_name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label for="trimestre-select" class="form-label">
+                            <span class="label-text">Trimestre</span>
+                            <span class="required-indicator">*</span>
+                        </label>
+                        <select 
+                            id="trimestre-select" 
+                            name="trimestre_id" 
+                            class="form-control select-control"
+                            required
+                        >
+                            <option value="" disabled selected>Sélectionnez un trimestre</option>
+                            {% for trimestre in trimestres %}
+                                <option value="{{ trimestre.id }}" class="option-item">
+                                    {{ trimestre.periode_name }}
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn-primary submit-btn">
+                        <span class="btn-icon">📋</span>
+                        <span class="btn-text">Afficher les Élèves</span>
+                    </button>
+                </div>
+            </form>
+        </div>
+        
+        <div class="card-footer">
+            <p class="footer-note">
+                <small>
+                    Après validation, vous accéderez à la liste des élèves 
+                    pour la saisie des notes disciplinaires.
+                </small>
+            </p>
+        </div>
+    </div>
+</section>
+
+
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // Ajout d'une animation subtile lors de la soumission
+        const form = document.querySelector('.selection-form');
+        const submitBtn = document.querySelector('.submit-btn');
+        
+        if (form) {
+            form.addEventListener('submit', function(e) {
+                submitBtn.innerHTML = `
+                    <span class="btn-icon">⏳</span>
+                    <span class="btn-text">Chargement...</span>
+                `;
+                submitBtn.disabled = true;
+            });
+        }
+        
+        // Amélioration de l'UX des sélecteurs
+        const selects = document.querySelectorAll('.select-control');
+        selects.forEach(select => {
+            select.addEventListener('change', function() {
+                if (this.value) {
+                    this.style.borderColor = '#48bb78';
+                }
+            });
+            
+            // Reset la couleur lors du focus out si vide
+            select.addEventListener('blur', function() {
+                if (!this.value) {
+                    this.style.borderColor = '#e2e8f0';
+                }
+            });
+        });
+    });
+</script>
+{% endblock main_content %}

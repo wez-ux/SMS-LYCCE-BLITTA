@@ -1,0 +1,333 @@
+<!-- templates/Gestbull/statistiques_multiclasses.html -->
+{% extends 'hod_template/base_template.html' %}
+{% load static %}
+
+{% block page_title %}
+
+Statistiques groupées - {{ classes_noms }} - {{ trimestre_nom }}
+
+{% endblock page_title %}
+
+{% block main_content %}
+<div class="container-fluid">
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">
+                        Statistiques groupées - Classes : {{ classes_noms }}
+                        <small class="text-muted">{{ trimestre_nom }} - Année scolaire {{ annee_scolaire }}</small>
+                    </h3>
+                    <div class="card-tools">
+                        <a href="{% url 'telecharger_multiclasses_pdf' %}?classe_ids={% for classe in classes %}{{ classe.id }}{% if not forloop.last %}&classe_ids={% endif %}{% endfor %}&trimestre_id={{ trimestre.id }}" 
+                           class="btn btn-danger">
+                            <i class="fas fa-file-pdf"></i> Télécharger PDF
+                        </a>
+                        <a href="{% url 'selection_multiclasses' %}" class="btn btn-default">
+                            <i class="fas fa-arrow-left"></i> Nouvelle sélection
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if error_message %}
+    <div class="alert alert-warning">{{ error_message }}</div>
+    {% else %}
+
+    <!-- Cartes de résumé -->
+    <div class="row">
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-info">
+                <div class="inner">
+                    <h3>{{ total_eleves }}</h3>
+                    <p>Effectif total</p>
+                </div>
+                <div class="icon">
+                    <i class="fas fa-users"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-success">
+                <div class="inner">
+                    <h3>{{ nombre_eleves_moyenne_sup_10 }}</h3>
+                    <p>Élèves avec moyenne ≥ 10</p>
+                </div>
+                <div class="icon">
+                    <i class="fas fa-chalkboard-teacher"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-warning">
+                <div class="inner">
+                    <h3>{{ pourcentage_reussite|floatformat:1 }}%</h3>
+                    <p>Taux de réussite</p>
+                </div>
+                <div class="icon">
+                    <i class="fas fa-percent"></i>
+                </div>
+            </div>
+        </div>
+        <div class="col-lg-3 col-6">
+            <div class="small-box bg-primary">
+                <div class="inner">
+                    <h3>{{ moyenne_generale|floatformat:2 }}</h3>
+                    <p>Moyenne générale</p>
+                </div>
+                <div class="icon">
+                    <i class="fas fa-chart-line"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Distribution des notes -->
+    <div class="row">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Distribution des notes</h3>
+                </div>
+                <div class="card-body">
+                    <canvas id="distributionChart" style="height: 300px;"></canvas>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Répartition par sexe</h3>
+                </div>
+                <div class="card-body">
+                    <canvas id="genderChart" style="height: 300px;"></canvas>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tableau de distribution détaillé -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Détail de la distribution des notes</h3>
+                </div>
+                <div class="card-body table-responsive">
+                    <table class="table table-bordered table-striped">
+                        <thead>
+                            <tr>
+                                <th>Intervalle</th>
+                                <th>Nombre d'élèves</th>
+                                <th>Pourcentage</th>
+                                <th>Barre de progression</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for intervalle in distribution %}
+                            <tr>
+                                <td>{{ intervalle.label }}</td>
+                                <td>{{ intervalle.count }}</td>
+                                <td>{{ intervalle.percentage|floatformat:1 }}%</td>
+                                <td>
+                                    <div class="progress">
+                                        <div class="progress-bar" role="progressbar" 
+                                             style="width: {{ intervalle.percentage }}%;" 
+                                             aria-valuenow="{{ intervalle.percentage }}" 
+                                             aria-valuemin="0" 
+                                             aria-valuemax="100">
+                                            {{ intervalle.percentage|floatformat:1 }}%
+                                        </div>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistiques par matière -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Statistiques par matière</h3>
+                </div>
+                <div class="card-body table-responsive">
+                    <table class="table table-bordered table-striped">
+                        <thead>
+                            <tr>
+                                <th>Matière</th>
+                                <th>Effectif</th>
+                                <th>Moyenne</th>
+                                <th>Min</th>
+                                <th>Max</th>
+                                <th>Moyenne ≥ 10</th>
+                                <th>% Réussite</th>
+                                <th>[0-6[</th>
+                                <th>[6-10[</th>
+                                <th>[10-15[</th>
+                                <th>[15-20]</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for stats in stats_matieres %}
+                            <tr>
+                                <td><strong>{{ stats.matiere.matiere_name }}</strong></td>
+                                <td>{{ stats.effectif_classe }}</td>
+                                <td><strong>{{ stats.moyenne_classe|floatformat:2 }}</strong></td>
+                                <td>{{ stats.note_minimale|floatformat:2 }}</td>
+                                <td>{{ stats.note_maximale|floatformat:2 }}</td>
+                                <td>{{ stats.nombre_eleves_moyenne_sup_10 }}</td>
+                                <td>
+                                    <span class="badge {% if stats.pourcentage_moyenne >= 50 %}badge-success{% else %}badge-danger{% endif %}">
+                                        {{ stats.pourcentage_moyenne|floatformat:1 }}%
+                                    </span>
+                                </td>
+                                <td>{{ stats.intervalles_count.0 }}<br><small>({{ stats.pourcentages.0|floatformat:1 }}%)</small></td>
+                                <td>{{ stats.intervalles_count.1 }}<br><small>({{ stats.pourcentages.1|floatformat:1 }}%)</small></td>
+                                <td>{{ stats.intervalles_count.2 }}<br><small>({{ stats.pourcentages.2|floatformat:1 }}%)</small></td>
+                                <td>{{ stats.intervalles_count.3 }}<br><small>({{ stats.pourcentages.3|floatformat:1 }}%)</small></td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Liste des élèves -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Liste des élèves et leurs moyennes</h3>
+                </div>
+                <div class="card-body table-responsive">
+                    <table id="elevesTable" class="table table-bordered table-striped">
+                        <thead>
+                            <tr>
+                                <th>Rang</th>
+                                <th>Classe</th>
+                                <th>Matricule</th>
+                                <th>Nom et prénoms</th>
+                                <th>Sexe</th>
+                                <th>Moyenne</th>
+                                <th>Appréciation</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for eleve in eleves %}
+                            <tr>
+                                <td>{% if eleve.rang_trimestre %}{{ eleve.rang_trimestre }}{% else %}-{% endif %}</td>
+                                <td>{{ eleve.classe_id.classe_name }}</td>
+                                <td>{{ eleve.numero_matricule }}</td>
+                                <td>{{ eleve.admin.first_name }} {{ eleve.admin.last_name }}</td>
+                                <td>
+                                    {% if eleve.gender == 'M' %}
+                                    <span class="badge badge-primary">Masculin</span>
+                                    {% else %}
+                                    <span class="badge badge-danger">Féminin</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <strong>{{ eleve.moyenne_trimestre|floatformat:2 }}</strong>
+                                </td>
+                                <td>
+                                    {% if eleve.moyenne_trimestre >= 16 %}
+                                    <span class="badge badge-success">Excellent</span>
+                                    {% elif eleve.moyenne_trimestre >= 14 %}
+                                    <span class="badge badge-primary">Très bien</span>
+                                    {% elif eleve.moyenne_trimestre >= 12 %}
+                                    <span class="badge badge-info">Bien</span>
+                                    {% elif eleve.moyenne_trimestre >= 10 %}
+                                    <span class="badge badge-warning">Passable</span>
+                                    {% else %}
+                                    <span class="badge badge-danger">Insuffisant</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% endif %}
+</div>
+{% endblock main_content %}
+
+{% block custom_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script>
+$(document).ready(function() {
+    $('#elevesTable').DataTable({
+        "language": {
+            "url": "//cdn.datatables.net/plug-ins/1.10.24/i18n/French.json"
+        },
+        "order": [[0, 'asc']],
+        "pageLength": 25
+    });
+
+    // Graphique de distribution
+    var ctx = document.getElementById('distributionChart').getContext('2d');
+    var distributionChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+            labels: [{% for intervalle in distribution %}'{{ intervalle.label }}',{% endfor %}],
+            datasets: [{
+                label: 'Nombre d\'élèves',
+                data: [{% for intervalle in distribution %}{{ intervalle.count }},{% endfor %}],
+                backgroundColor: 'rgba(54, 162, 235, 0.5)',
+                borderColor: 'rgba(54, 162, 235, 1)',
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            scales: {
+                y: {
+                    beginAtZero: true,
+                    ticks: {
+                        stepSize: 1
+                    }
+                }
+            }
+        }
+    });
+
+    // Graphique de répartition par sexe
+    var ctx2 = document.getElementById('genderChart').getContext('2d');
+    var genderChart = new Chart(ctx2, {
+        type: 'pie',
+        data: {
+            labels: ['Masculin ({{ total_hommes }})', 'Féminin ({{ total_femmes }})'],
+            datasets: [{
+                data: [{{ total_hommes }}, {{ total_femmes }}],
+                backgroundColor: ['rgba(54, 162, 235, 0.7)', 'rgba(255, 99, 132, 0.7)'],
+                borderColor: ['rgba(54, 162, 235, 1)', 'rgba(255, 99, 132, 1)'],
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+});
+</script>
+{% endblock custom_js %}

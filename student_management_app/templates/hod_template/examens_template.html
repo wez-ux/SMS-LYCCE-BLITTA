@@ -1,34 +1,439 @@
 {% extends 'hod_template/base_template.html' %}
+{% load static %}
 {% block page_title %}
-Liste des examens 
+Liste des examens
 {% endblock page_title %}
+
 {% block main_content %}
-    <!-- Main content -->
-    <section class="content">
-      <div class="container-fluid">
-        <div class="row justify-content-center">
-          {% for examen in examens %}
-            <div class="col-lg-3 col-6">
-                
-              <!-- small box -->
-              <div class="small-box bg-info">
-                <div class="inner">
-                  <h5>{{ examen.nom}}</h5>
-  
-                  <p>{{examen.annee_scolaire.nom}}</p>
-                </div>
-                <div class="icon">
-                  <i class="ion ion-bag"></i>
-                </div>
-                <a href="{% url 'afficher_eleves_concernes' examen.id %}" class="small-box-footer">Voir les élèves <i class="fas fa-arrow-circle-right"></i></a>
-              </div>
-              
-            </div>
-            {% endfor %}
-
+<!-- Main content -->
+<section class="content">
+  <div class="container-fluid">
+    
+    <!-- Header avec bouton d'ajout -->
+    <div class="row mb-4">
+      <div class="col-12 d-flex justify-content-between align-items-center">
+        <h1 class="h3 mb-0 text-gray-800">Gestion des examens blancs</h1>
+        <button type="button" class="btn btn-primary" data-toggle="modal" data-target="#addExamenModal">
+          <i class="fas fa-plus-circle mr-2"></i>Nouvel examen
+        </button>
       </div>
-    </section>
-    <!-- /.content -->
+    </div>
 
+    <!-- Grid des examens -->
+    <div class="row">
+      {% for examen in examens %}
+      <div class="col-xl-3 col-lg-4 col-md-6 mb-4">
+        <!-- Card modernisée -->
+        <div class="card border-left-info shadow-sm h-100 examen-card" data-examen-id="{{ examen.id }}">
+          <!-- Card Header -->
+          <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <h6 class="m-0 font-weight-bold text-primary">{{ examen.nom }}</h6>
+            <span class="badge badge-info">{{ examen.annee_scolaire.nom }}</span>
+          </div>
+          
+          <!-- Card Body -->
+          <div class="card-body d-flex flex-column">
+            <div class="d-flex align-items-center mb-3">
+              <div class="icon-circle bg-info mr-3">
+                <i class="fas fa-clipboard-list text-white"></i>
+              </div>
+              <div>
+                <p class="text-muted mb-1">Classes concernées</p>
+                <h6 class="font-weight-bold mb-0">
+                  {{ examen.classes_concernees.count }} classe{{ examen.classes_concernees.count|pluralize:"s" }}
+                </h6>
+              </div>
+            </div>
+            
+            <!-- Liste des classes -->
+            <div class="mb-3">
+              <div class="small text-muted mb-1">Classes :</div>
+              <div class="classes-list">
+                {% for classe in examen.classes_concernees.all|slice:":3" %}
+                <span class="badge badge-light mb-1">{{ classe.nom }}</span>
+                {% endfor %}
+                {% if examen.classes_concernees.count > 3 %}
+                <span class="badge badge-light">+{{ examen.classes_concernees.count|add:"-3" }}</span>
+                {% endif %}
+              </div>
+            </div>
+            
+            <!-- Informations supplémentaires -->
+            <div class="mt-auto">
+              <div class="small text-muted">
+                <i class="far fa-calendar-alt mr-1"></i>
+                Créé le {{ examen.created_at|date:"d/m/Y" }}
+              </div>
+            </div>
+          </div>
+          
+          <!-- Card Footer avec actions -->
+          <div class="card-footer bg-white border-top-0 pt-0">
+            <div class="d-flex justify-content-between">
+              <a href="{% url 'afficher_eleves_concernes' examen.id %}" 
+                 class="btn btn-outline-primary btn-sm">
+                <i class="fas fa-users mr-1"></i>Voir élèves
+              </a>
+              
+              <div class="btn-group">
+                <button type="button" class="btn btn-light btn-sm dropdown-toggle" 
+                        data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
+                  <i class="fas fa-cog"></i>
+                </button>
+                <div class="dropdown-menu dropdown-menu-right">
+                  <button class="dropdown-item edit-examen-btn" 
+                          data-examen-id="{{ examen.id }}"
+                          data-examen-nom="{{ examen.nom }}"
+                          data-examen-annee="{{ examen.annee_scolaire.id }}"
+                          data-classes="{% for classe in examen.classes_concernees.all %}{{ classe.id }},{% endfor %}">
+                    <i class="fas fa-edit mr-2 text-warning"></i>Modifier
+                  </button>
+                  <button class="dropdown-item assigner-numero-btn"
+                          data-examen-id="{{ examen.id }}"
+                          data-examen-nom="{{ examen.nom }}">
+                    <i class="fas fa-list-ol mr-2 text-info"></i>Assigner numéros
+                  </button>
+                  <div class="dropdown-divider"></div>
+                  <form method="POST" action="{% url 'delete_examen' examen.id %}" 
+                        onsubmit="return confirmSuppression(this);">
+                    {% csrf_token %}
+                    <button type="submit" class="dropdown-item text-danger">
+                      <i class="fas fa-trash mr-2"></i>Supprimer
+                    </button>
+                  </form>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% empty %}
+      <!-- État vide -->
+      <div class="col-12">
+        <div class="card shadow-sm border-left-warning">
+          <div class="card-body text-center py-5">
+            <div class="empty-state-icon mb-3">
+              <i class="fas fa-clipboard-list fa-3x text-muted"></i>
+            </div>
+            <h3 class="text-muted">Aucun examen disponible</h3>
+            <p class="text-muted">Commencez par créer votre premier examen</p>
+            <button type="button" class="btn btn-primary mt-3" data-toggle="modal" data-target="#addExamenModal">
+              <i class="fas fa-plus-circle mr-2"></i>Créer un examen
+            </button>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+
+  </div>
+</section>
+<!-- /.content -->
+
+<!-- Modal d'ajout -->
+<div class="modal fade" id="addExamenModal" tabindex="-1" role="dialog" aria-labelledby="addExamenModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header bg-primary text-white">
+        <h5 class="modal-title" id="addExamenModalLabel">
+          <i class="fas fa-plus-circle mr-2"></i>Nouvel examen blanc
+        </h5>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <form method="POST" action="{% url 'add_examen_blanc' %}">
+        {% csrf_token %}
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="nom">Nom de l'examen *</label>
+            <input type="text" class="form-control" id="nom" name="nom" 
+                   placeholder="Ex: BAC Blanc 1, Trimestre 1, etc." required>
+            <small class="form-text text-muted">Donnez un nom significatif à cet examen</small>
+          </div>
+          
+          <div class="form-group">
+            <label for="annee_scolaire">Année scolaire *</label>
+            <select class="form-control" id="annee_scolaire" name="annee_scolaire" required>
+              <option value="">Sélectionner une année scolaire</option>
+              {% for annee in annees_scolaires %}
+              <option value="{{ annee.id }}">{{ annee.nom }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          
+          <div class="form-group">
+            <label>Classes concernées *</label>
+            <div class="row">
+              {% for classe in classes %}
+              <div class="col-md-4">
+                <div class="custom-control custom-checkbox">
+                  <input type="checkbox" class="custom-control-input" 
+                         id="classe_{{ classe.id }}" name="classes" value="{{ classe.id }}">
+                  <label class="custom-control-label" for="classe_{{ classe.id }}">
+                    {{ classe.nom }}
+                  </label>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-primary">
+            <i class="fas fa-save mr-2"></i>Créer l'examen
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal de modification -->
+<div class="modal fade" id="editExamenModal" tabindex="-1" role="dialog" aria-labelledby="editExamenModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-content">
+      <div class="modal-header bg-warning text-white">
+        <h5 class="modal-title" id="editExamenModalLabel">
+          <i class="fas fa-edit mr-2"></i>Modifier l'examen
+        </h5>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <form method="POST" action="{% url 'edit_examen' %}" id="editExamenForm">
+        {% csrf_token %}
+        <input type="hidden" id="edit_examen_id" name="examen_id">
+        <div class="modal-body">
+          <div class="form-group">
+            <label for="edit_nom">Nom de l'examen *</label>
+            <input type="text" class="form-control" id="edit_nom" name="nom" required>
+            <small class="form-text text-muted">Donnez un nom significatif à cet examen</small>
+          </div>
+          
+          <div class="form-group">
+            <label for="edit_annee_scolaire">Année scolaire *</label>
+            <select class="form-control" id="edit_annee_scolaire" name="annee_scolaire" required>
+              <option value="">Sélectionner une année scolaire</option>
+              {% for annee in annees_scolaires %}
+              <option value="{{ annee.id }}">{{ annee.nom }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          
+          <div class="form-group">
+            <label>Classes concernées *</label>
+            <div class="row" id="edit-classes-container">
+              {% for classe in classes %}
+              <div class="col-md-4">
+                <div class="custom-control custom-checkbox">
+                  <input type="checkbox" class="custom-control-input edit-classe-checkbox" 
+                         id="edit_classe_{{ classe.id }}" name="classes" value="{{ classe.id }}">
+                  <label class="custom-control-label" for="edit_classe_{{ classe.id }}">
+                    {{ classe.nom }}
+                  </label>
+                </div>
+              </div>
+              {% endfor %}
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-warning">
+            <i class="fas fa-save mr-2"></i>Mettre à jour
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Modal de confirmation pour assigner les numéros -->
+<div class="modal fade" id="assignNumeroModal" tabindex="-1" role="dialog" aria-hidden="true">
+  <div class="modal-dialog" role="document">
+    <div class="modal-content">
+      <div class="modal-header bg-info text-white">
+        <h5 class="modal-title">
+          <i class="fas fa-list-ol mr-2"></i>Assigner les numéros de table
+        </h5>
+        <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+          <span aria-hidden="true">&times;</span>
+        </button>
+      </div>
+      <form method="POST" action="{% url 'assigner_numero_table' %}">
+        {% csrf_token %}
+        <input type="hidden" id="assign_examen_id" name="examen_id">
+        <div class="modal-body">
+          <p>Voulez-vous assigner automatiquement les numéros de table pour l'examen :</p>
+          <p class="font-weight-bold" id="assign-examen-nom"></p>
+          <div class="alert alert-info">
+            <i class="fas fa-info-circle mr-2"></i>
+            Les numéros seront attribués à tous les élèves des classes concernées, 
+            en commençant à partir du numéro 2000.
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+          <button type="submit" class="btn btn-info">
+            <i class="fas fa-play mr-2"></i>Assigner les numéros
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<style>
+  /* Styles additionnels pour la modernisation */
+  .card {
+    border-radius: 10px;
+    transition: transform 0.2s, box-shadow 0.2s;
+    border: none;
+  }
+  
+  .card:hover {
+    transform: translateY(-5px);
+    box-shadow: 0 4px 15px rgba(0,0,0,0.1) !important;
+  }
+  
+  .icon-circle {
+    width: 50px;
+    height: 50px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  
+  .empty-state-icon {
+    opacity: 0.5;
+  }
+  
+  .badge {
+    font-size: 0.75rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 50px;
+  }
+  
+  .dropdown-menu {
+    border: none;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    border-radius: 8px;
+  }
+  
+  .dropdown-item {
+    padding: 0.5rem 1rem;
+    transition: all 0.2s;
+    border: none;
+    background: none;
+    width: 100%;
+    text-align: left;
+  }
+  
+  .dropdown-item:hover {
+    background-color: #f8f9fa;
+    padding-left: 1.5rem;
+  }
+  
+  .modal-header {
+    border-radius: 8px 8px 0 0;
+  }
+  
+  .custom-checkbox {
+    margin-bottom: 8px;
+  }
+  
+  .classes-list {
+    max-height: 100px;
+    overflow-y: auto;
+    padding-right: 5px;
+  }
+  
+  .classes-list::-webkit-scrollbar {
+    width: 4px;
+  }
+  
+  .classes-list::-webkit-scrollbar-thumb {
+    background-color: #dee2e6;
+    border-radius: 4px;
+  }
+</style>
+
+<script>
+  function confirmSuppression(form) {
+    if (confirm('Voulez-vous vraiment supprimer cet examen ? Cette action est irréversible.')) {
+      const button = form.querySelector('button[type="submit"]');
+      const originalText = button.innerHTML;
+      button.innerHTML = '<i class="fas fa-spinner fa-spin mr-2"></i>Suppression...';
+      button.disabled = true;
+      return true;
+    }
+    return false;
+  }
+
+  // Gestion du modal d'édition
+  document.addEventListener('DOMContentLoaded', function() {
+    // Boutons de modification
+    const editButtons = document.querySelectorAll('.edit-examen-btn');
+    
+    editButtons.forEach(button => {
+      button.addEventListener('click', function() {
+        const examenId = this.getAttribute('data-examen-id');
+        const examenNom = this.getAttribute('data-examen-nom');
+        const anneeId = this.getAttribute('data-examen-annee');
+        const classesIds = this.getAttribute('data-classes').split(',').filter(id => id !== '');
+        
+        // Remplir le formulaire
+        document.getElementById('edit_examen_id').value = examenId;
+        document.getElementById('edit_nom').value = examenNom;
+        document.getElementById('edit_annee_scolaire').value = anneeId;
+        
+        // Cocher les classes sélectionnées
+        const checkboxes = document.querySelectorAll('.edit-classe-checkbox');
+        checkboxes.forEach(cb => {
+          cb.checked = classesIds.includes(cb.value);
+        });
+        
+        // Ouvrir le modal
+        $('#editExamenModal').modal('show');
+      });
+    });
+
+    // Boutons pour assigner les numéros
+    const assignButtons = document.querySelectorAll('.assigner-numero-btn');
+    
+    assignButtons.forEach(button => {
+      button.addEventListener('click', function() {
+        const examenId = this.getAttribute('data-examen-id');
+        const examenNom = this.getAttribute('data-examen-nom');
+        
+        document.getElementById('assign_examen_id').value = examenId;
+        document.getElementById('assign-examen-nom').textContent = examenNom;
+        
+        $('#assignNumeroModal').modal('show');
+      });
+    });
+
+    // Pré-remplir le formulaire d'édition lors de l'ouverture
+    $('#editExamenModal').on('show.bs.modal', function(event) {
+      const button = $(event.relatedTarget);
+      const examenId = button.data('examen-id');
+      
+      // Vous pouvez aussi faire une requête AJAX pour récupérer les données
+      // si nécessaire (pour les classes multiples, etc.)
+    });
+
+    // Validation du formulaire d'édition
+    document.getElementById('editExamenForm').addEventListener('submit', function(e) {
+      const checkedClasses = document.querySelectorAll('.edit-classe-checkbox:checked');
+      if (checkedClasses.length === 0) {
+        e.preventDefault();
+        alert('Veuillez sélectionner au moins une classe.');
+        return false;
+      }
+    });
+  });
+</script>
 {% endblock main_content %}
-

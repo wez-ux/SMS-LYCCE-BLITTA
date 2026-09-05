@@ -10,18 +10,124 @@ from io import BytesIO
 from django.core.files import File
 from decimal import Decimal
 
-# Create your models here.
+# Create your models here. statistique
+
+from django.db import models
+from django.contrib.auth.models import User
+from django.core.validators import MinValueValidator, MaxValueValidator
+
+class Etablissement(models.Model):
+    # Informations ministère
+    ministere = models.CharField(
+        max_length=200, 
+        default="MINISTERE DE L'EDUCATION NATIONALE"
+    )
+    direction_regionale = models.CharField(
+        max_length=200, 
+        default="DIRECTION REGIONALE DE L'EDUCATION, CENTRALE"
+    )
+    inspection = models.CharField(
+        max_length=200,
+        default="INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA"
+    )
+    
+    # Informations établissement
+    nom_etablissement = models.CharField(
+        max_length=100,
+        default="LYCÉE DE BLITTA"
+    )
+    devise = models.CharField(
+        max_length=100,
+        default="Travail - Liberté - Patrie"
+    )
+    republique = models.CharField(
+        max_length=100,
+        default="REPUBLIQUE TOGOLAISE"
+    )
+    
+    # Coordonnées
+    email = models.EmailField(
+        default="mangamanawezou@gmail.com"
+    )
+    telephone = models.CharField(max_length=20, blank=True)
+    adresse = models.TextField(blank=True)
+    
+    # Fichiers
+    logo = models.ImageField(
+        upload_to='etablissement/logos/',
+        default='dist/img/logo.jpg'
+    )
+    background_image = models.ImageField(
+        upload_to='etablissement/backgrounds/',
+        default='dist/img/logo.jpg'
+    )
+    
+    # Paramètres visuels
+    couleur_principale = models.CharField(
+        max_length=7,
+        default='#008000',
+        help_text="Code couleur hexadécimal (ex: #008000)"
+    )
+    opacite_background = models.FloatField(
+        default=0.9,
+        validators=[MinValueValidator(0.1), MaxValueValidator(1.0)]
+    )
+    texte_filigrane = models.CharField(
+        max_length=100,
+        default="LYWARA"
+    )
+    
+    # Dates
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    
+    class Meta:
+        verbose_name = "Établissement"
+        verbose_name_plural = "Établissements"
+    
+    def __str__(self):
+        return self.nom_etablissement
+
+class ParametreDocument(models.Model):
+    TYPE_DOCUMENT = [
+        ('BULLETIN', 'Bulletin de notes'),
+        ('CERTIFICAT', 'Certificat'),
+        ('ATTESTATION', 'Attestation'),
+        ('AUTRE', 'Autre document'),
+    ]
+    
+    nom = models.CharField(max_length=100)
+    type_document = models.CharField(max_length=20, choices=TYPE_DOCUMENT)
+    etablissement = models.ForeignKey(Etablissement, on_delete=models.CASCADE)
+    entete_active = models.BooleanField(default=True)
+    pied_page_active = models.BooleanField(default=True)
+    filigrane_active = models.BooleanField(default=True)
+    
+    # Marges
+    marge_haut = models.FloatField(default=1.0)  # en pouces
+    marge_bas = models.FloatField(default=1.0)
+    marge_gauche = models.FloatField(default=1.0)
+    marge_droite = models.FloatField(default=1.0)
+    
+    class Meta:
+        verbose_name = "Paramètre de document"
+        verbose_name_plural = "Paramètres de documents"
+    
+    def __str__(self):
+        return f"{self.nom} - {self.get_type_document_display()}"
+    
 class SessionYearModel(models.Model):
     id=models.AutoField(primary_key=True)
     session_start_year=models.DateField()
     session_end_year=models.DateField()
     nom = models.CharField(max_length=100)
-    is_complete = models.BooleanField(default=False)  # Champ pour indiquer la fin de l'année scolaire
+    is_complete = models.BooleanField(null=True, blank=True, default=False)  # Champ pour indiquer la fin de l'année scolaire
     
     objects=models.Manager()
 
     def __str__(self):
-        return self.nom
+        status = " (CLÔTURÉ)" if self.is_complete else ""
+        return f"{self.nom}{status}"
     
     @classmethod
     def get_current_session(cls):
@@ -33,26 +139,30 @@ class SessionYearModel(models.Model):
         return self.periodes.all()
 
 class Periode(models.Model):
-    periode_name = models.CharField(max_length=100, choices=[
+    CHOICES = [
         ('1er Trimestre', '1er Trimestre'), 
         ('2ème Trimestre', '2ème Trimestre'), 
         ('3ème Trimestre', '3ème Trimestre'), 
         ('1er Semestre', '1er Semestre'),
         ('2ème Semestre', '2ème Semestre'),
-        ])
+    ]
+    periode_name = models.CharField(max_length=100, choices=CHOICES)
     annee_scolaire = models.ForeignKey('SessionYearModel', on_delete=models.CASCADE, related_name='periodes')
+    is_complete = models.BooleanField(default=False)
 
-    # Ajoutez d'autres champs nécessaires pour représenter une période (dates, détails, etc.)
-    
-    
+    @property
+    def est_cloture_annuelle(self):
+        """Détermine si cette période doit déclencher le calcul annuel"""
+        return self.periode_name in ['3ème Trimestre', '2ème Semestre']
+
     def __str__(self):
-        return self.periode_name
+        return f"{self.periode_name} ({self.annee_scolaire})"
 
 class CustomUser(AbstractUser):
     user_type_data=(
         (1,"HOD"),
-        (2,"Professeur"),
-        (3,"Student"), 
+        (2,"Professeurs"),
+        (3,"Students"), 
         (4,"Econome"), 
         (5,"Secretaire"), 
         (6,"Surveillant"), 
@@ -71,7 +181,7 @@ class AdminHOD(models.Model):
 
 class Professeurs(models.Model):
     id=models.AutoField(primary_key=True)
-    admin=models.OneToOneField(CustomUser,on_delete=models.CASCADE)
+    admin=models.OneToOneField(CustomUser,on_delete=models.CASCADE, related_name="professeurs")
     address=models.TextField()
     created_at=models.DateTimeField(auto_now_add=True)
     updated_at=models.DateTimeField(auto_now_add=True)
@@ -94,28 +204,18 @@ class Economes(models.Model):
     fcm_token=models.TextField(default="")
     objects=models.Manager()
     
-    def nombre_eleves_enseignes(self):
-        # Utilisez l'agrégation pour obtenir le nombre total d'élèves
-        return self.matieres_enseignees().annotate(total_students=Count('classe_id__students')).aggregate(Sum('total_students'))['total_students__sum'] or 0
 
-    def matieres_enseignees(self):
-        return self.matieres.all()
+
 
 class Secretaire(models.Model):
     id=models.AutoField(primary_key=True)
-    admin=models.OneToOneField(CustomUser,on_delete=models.CASCADE)
+    admin=models.OneToOneField(CustomUser,on_delete=models.CASCADE, related_name="secretaires")
     address=models.TextField()
     created_at=models.DateTimeField(auto_now_add=True)
     updated_at=models.DateTimeField(auto_now_add=True)
     fcm_token=models.TextField(default="")
     objects=models.Manager()
     
-    def nombre_eleves_enseignes(self):
-        # Utilisez l'agrégation pour obtenir le nombre total d'élèves
-        return self.matieres_enseignees().annotate(total_students=Count('classe_id__students')).aggregate(Sum('total_students'))['total_students__sum'] or 0
-
-    def matieres_enseignees(self):
-        return self.matieres.all()
 
 class Bibliotheque(models.Model):
     id=models.AutoField(primary_key=True)
@@ -163,6 +263,9 @@ class Classes(models.Model):
     updated_at=models.DateTimeField(auto_now_add=True)
     objects=models.Manager()
 
+    def __str__(self):
+        return self.classe_name
+
 class CategorieMatiere(models.Model):
     nom = models.CharField(max_length=100)
     
@@ -180,7 +283,7 @@ class Matieres(models.Model):
 
 class Students(models.Model):
     id=models.AutoField(primary_key=True)
-    admin=models.OneToOneField(CustomUser,on_delete=models.CASCADE)
+    admin=models.OneToOneField(CustomUser,on_delete=models.CASCADE, related_name="students")
     numero_matricule = models.CharField(max_length=50)
     gender=models.CharField(max_length=255)
     statut = models.CharField(max_length=50, null=True, blank=True)
@@ -273,6 +376,44 @@ class Students(models.Model):
         for index, moyenne_annuelle in enumerate(moyennes_annuelles):
             moyenne_annuelle.rang = index + 1
             moyenne_annuelle.save()
+
+
+class PromotionHistorique(models.Model):
+    """Historique des promotions d'élèves"""
+    student = models.ForeignKey('Students', on_delete=models.CASCADE, related_name='promotions')
+    ancienne_classe = models.ForeignKey('Classes', on_delete=models.SET_NULL, null=True, related_name='promotions_sortants')
+    nouvelle_classe = models.ForeignKey('Classes', on_delete=models.SET_NULL, null=True, related_name='promotions_entrants')
+    ancienne_annee = models.ForeignKey('SessionYearModel', on_delete=models.SET_NULL, null=True, related_name='promotions_anciennes')
+    nouvelle_annee = models.ForeignKey('SessionYearModel', on_delete=models.SET_NULL, null=True, related_name='promotions_nouvelles')
+    date_promotion = models.DateTimeField(auto_now_add=True)
+    operation = models.CharField(max_length=50, choices=[
+        ('promotion', 'Promotion'),
+        ('redoublement', 'Redoublement'),
+        ('changement_classe', 'Changement de classe'),
+        ('archivage', 'Archivage')
+    ])
+    notes_supprimees = models.IntegerField(default=0)
+    
+    class Meta:
+        ordering = ['-date_promotion']
+    
+    def __str__(self):
+        return f"{self.student.admin.first_name} - {self.ancienne_classe} → {self.nouvelle_classe}"
+
+class ArchiveAnnee(models.Model):
+    """Archive de fin d'année"""
+    annee_scolaire = models.OneToOneField('SessionYearModel', on_delete=models.CASCADE, related_name='archive')
+    date_archivage = models.DateTimeField(auto_now_add=True)
+    fichier_backup = models.FileField(upload_to='backups/', null=True, blank=True)
+    notes_supprimees = models.IntegerField(default=0)
+    eleves_promus = models.IntegerField(default=0)
+    eleves_redoublants = models.IntegerField(default=0)
+    fichier_rapport = models.FileField(upload_to='rapports_promotion/', null=True, blank=True)
+    
+    def __str__(self):
+        return f"Archive {self.annee_scolaire.nom}"
+
+
 
 class Attendance(models.Model):
     id=models.AutoField(primary_key=True)
@@ -391,6 +532,7 @@ class Note(models.Model):
     devoir = models.DecimalField(max_digits=5, decimal_places=2, validators=[MaxValueValidator(20)])
     composition = models.DecimalField(max_digits=5, decimal_places=2, validators=[MaxValueValidator(20)])
     moyenne_matiere = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
+    note_ponderee = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     rang_matiere = models.IntegerField(null=True, blank=True)  # Nouveau champ pour le rang par matière
     numero_matiere = models.IntegerField(null=True, blank=True, default=1)  # Nouveau champ pour le rang par matière
     moyenne_categorie = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
@@ -399,82 +541,21 @@ class Note(models.Model):
     updated_at = models.DateTimeField(auto_now_add=True)
     objects = models.Manager()
 
+    class Meta:
+        unique_together = ('eleve', 'matiere', 'trimestre')
+        indexes = [
+            models.Index(fields=['trimestre', 'eleve'], name='idx_note_trimestre_eleve'),
+            models.Index(fields=['trimestre', 'matiere'], name='idx_note_trimestre_matiere'),
+            models.Index(fields=['trimestre', 'eleve', 'matiere'], name='idx_note_trimestre_eleve_matiere'),
+            
+        ]
+
     def clean(self):
         if self.evaluation_classe > 20 or self.devoir > 20 or self.composition > 20:
             raise ValidationError("La note ne peut pas dépasser 20.")
         elif self.evaluation_classe < 20 or self.devoir < 20 or self.composition < 20:
             raise ValidationError("La note ne peut pas être négative.")
         
-    def calculer_moyenne_categorie(self):
-        categorie = self.matiere.categorie
-
-        # Récupérer toutes les notes de l'élève pour les matières de la même catégorie
-        notes_categorie = Note.objects.filter(
-            eleve=self.eleve,
-            matiere__categorie=categorie,
-            trimestre=self.trimestre
-        )
-
-        # Calcul de la moyenne pondérée pour la catégorie
-        total_pondered = sum(note.moyenne_matiere * note.coefficient for note in notes_categorie)
-        total_coefficients = sum(note.coefficient for note in notes_categorie)
-
-        if total_coefficients > 0:
-            self.moyenne_categorie = total_pondered / total_coefficients
-        else:
-            self.moyenne_categorie = None
-
-        self.save()
-        return self.moyenne_categorie
-
-
-    def calculer_moyenne_matiere(self):
-        # Conversion des valeurs en Decimal pour assurer des calculs corrects
-        evaluation_classe = Decimal(self.evaluation_classe)
-        devoir = Decimal(self.devoir)
-        composition = Decimal(self.composition)
-        
-        # Calcul de la moyenne
-        moyenne_note = (((evaluation_classe + devoir) / 2) + composition) / 2
-        
-        # Affectation de la moyenne à l'attribut moyenne_matiere
-        self.moyenne_matiere = moyenne_note
-        self.save()
-        return moyenne_note
-
-    def attribuer_rang_matiere(self):
-        # Calculer la moyenne si ce n'est pas déjà fait
-        self.calculer_moyenne_matiere()
-        
-        # Récupérer toutes les notes pour la matière et le trimestre actuels
-        notes_matiere_trimestre = Note.objects.filter(
-            matiere=self.matiere, 
-            trimestre=self.trimestre
-        ).order_by('-moyenne_matiere')
-        
-        for index, note in enumerate(notes_matiere_trimestre):
-            # Créer ou mettre à jour le rang pour chaque élève
-            rang_matiere, created = RangMatiere.objects.update_or_create(
-                eleve=note.eleve,
-                matiere=self.matiere,
-                periode=self.trimestre,
-                defaults={
-                    'rang': index + 1,
-                    'moyenne_matiere': note.moyenne_matiere,
-                }
-            )
-
-        
-        # Mettre à jour le champ rang_matiere pour chaque note dans l'ordre décroissant de la moyenne de la matière
-        for index, note in enumerate(notes_matiere_trimestre):
-            rang_matiere = note.mettre_a_jour_rang_matiere(index + 1)
-            self.rang_matiere = rang_matiere
-            self.save()
-            
-    def mettre_a_jour_rang_matiere(self, nouvelle_rang):
-        self.rang_matiere = nouvelle_rang
-        self.save()
-
         
 
     def __str__(self):
@@ -568,12 +649,20 @@ class MoyenneExamen(models.Model):
 
     def __str__(self):
         return f"Moyenne de {self.numero_table_eleve} pour {self.examen}: {self.moyenne}"
+    
+
 
 class Moyenne(models.Model):
     eleve = models.ForeignKey('Students', on_delete=models.CASCADE, related_name='moyennes')
     periode = models.ForeignKey('Periode', on_delete=models.CASCADE, related_name='moyennes')
     moyenne = models.DecimalField(max_digits=5, decimal_places=2, null=True, blank=True)
     rang = models.IntegerField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['periode', 'eleve'], name='idx_moyenne_periode_eleve'),
+            models.Index(fields=['periode', 'moyenne'], name='idx_moyenne_periode_moyenne'),
+        ]
 
     def __str__(self):
         return f"Moyenne de {self.eleve} pour {self.periode}: {self.moyenne}"
@@ -603,6 +692,32 @@ class RangMatiere(models.Model):
         return f"Rang de {self.eleve} en {self.matiere} pour {self.periode}: {self.rang}"
     
     
+
+class StatsClasseTrimestre(models.Model):
+    classe = models.ForeignKey(
+        Classes,
+        on_delete=models.CASCADE,
+        related_name="stats_trimestre"
+    )
+    trimestre = models.ForeignKey(
+        Periode,
+        on_delete=models.CASCADE,
+        related_name="stats_classe"
+    )
+
+    moyenne_max = models.DecimalField(max_digits=5, decimal_places=2)
+    moyenne_min = models.DecimalField(max_digits=5, decimal_places=2)
+    moyenne_generale = models.DecimalField(max_digits=5, decimal_places=2)
+
+    class Meta:
+        unique_together = ('classe', 'trimestre')
+        indexes = [
+            models.Index(fields=['classe', 'trimestre']),
+        ]
+
+    def __str__(self):
+        return f"{self.classe} - {self.trimestre}"
+
 
 
 class Bulletin(models.Model):
@@ -639,6 +754,34 @@ class Payment(models.Model):
 
     class Meta:
         unique_together = ('student', 'category', 'payment_date')
+
+
+class DisciplineTrimestre(models.Model):
+    eleve = models.ForeignKey(Students, on_delete=models.CASCADE)
+    trimestre = models.ForeignKey(Periode, on_delete=models.CASCADE)
+    annee_scolaire = models.ForeignKey(SessionYearModel, on_delete=models.CASCADE)
+
+    # Tableau d'honneur
+    felicitations = models.BooleanField(default=False)
+    encouragements = models.BooleanField(default=False)
+    tableau_honneur = models.BooleanField(default=False)
+
+    absences = models.IntegerField(default=0)
+    retards = models.IntegerField(default=0)
+
+    # Avertissements
+    avert_absences = models.BooleanField(default=False)
+    avert_retards = models.BooleanField(default=False)
+    avert_travail = models.BooleanField(default=False)
+    avert_discipline = models.BooleanField(default=False)
+
+    # Blâmes
+    blame_travail = models.BooleanField(default=False)
+    blame_discipline = models.BooleanField(default=False)
+
+    observation_conseil = models.TextField(blank=True, null=True)
+
+    created_at = models.DateTimeField(auto_now_add=True)
 
 
 
@@ -681,31 +824,38 @@ class Comportement(models.Model):
 
 
 
-@receiver(post_save,sender=CustomUser)
-def create_user_profile(sender,instance,created,**kwargs):
-    if created:
-        if instance.user_type==1:
-            AdminHOD.objects.create(admin=instance)
-        if instance.user_type==2:
-            Professeurs.objects.create(admin=instance,address="")
-        if instance.user_type==3:
-            default_classe = Classes.objects.first()
-        if default_classe:
-            Students.objects.create(admin=instance, classe_id=default_classe, annee_scolaire=SessionYearModel.get_current_session(),address="",profile_pic="",gender="",numero_matricule="",statut="",date_naissance="2000-12-31",contact_parent="",aptitude_sport="")
-        else:
-            # Gérer le cas où aucune classe n'existe (afficher un message d'erreur ou créer une classe par défaut)
-            raise ValueError("No classes available to assign to the student.")
+@receiver(post_save, sender=CustomUser)
+def create_user_profile(sender, instance, created, **kwargs):
+    if not created:
+        return
 
-        if instance.user_type==4:
-            Economes.objects.create(admin=instance,address="")
+    if instance.user_type == "1":
+        AdminHOD.objects.create(admin=instance)
 
-@receiver(post_save,sender=CustomUser)
-def save_user_profile(sender,instance,**kwargs):
-    if instance.user_type==1:
-        instance.adminhod.save()
-    if instance.user_type==2:
-        instance.professeurs.save()
-    if instance.user_type==3:
-        instance.students.save()
-    if instance.user_type==4:
-        instance.economes.save()
+    elif instance.user_type == "2":
+        Professeurs.objects.create(admin=instance, address="")
+
+    elif instance.user_type == "5":
+        Secretaire.objects.create(admin=instance, address="")
+
+    elif instance.user_type == "4":
+        Economes.objects.create(admin=instance, address="")
+
+    elif instance.user_type == "3":
+        default_classe = Classes.objects.first()
+        if not default_classe:
+            raise ValueError("No classes available.")
+
+        Students.objects.create(
+            admin=instance,
+            classe_id=default_classe,
+            annee_scolaire=SessionYearModel.get_current_session(),
+            address="",
+            profile_pic="",
+            gender="",
+            numero_matricule="",
+            statut="",
+            date_naissance="2000-12-31",
+            contact_parent="",
+            aptitude_sport=""
+        )

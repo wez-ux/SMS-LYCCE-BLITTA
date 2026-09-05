@@ -1,0 +1,90 @@
+{% extends 'hod_template/base_template.html' %}
+{% block page_title %}
+Liste des élèves de la classe de {{ classe.classe_name }}
+
+{% endblock page_title %}
+{% block main_content %}
+<div class="container">
+    <div class="row">
+        <div class="col-md-8 offset-md-2">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">{{ title }}</h3>
+                </div>
+                <div class="card-body">
+                    <form method="post">
+                        {% csrf_token %}
+                        
+                        <div class="form-group">
+                            {{ form.nom.label_tag }}
+                            {{ form.nom }}
+                        </div>
+                        
+                        <div class="form-group">
+                            {{ form.type_document.label_tag }}
+                            {{ form.type_document }}
+                        </div>
+                        
+                        <div class="row">
+                            <div class="col-md-6">
+                                <div class="form-check">
+                                    {{ form.entete_active }}
+                                    {{ form.entete_active.label_tag }}
+                                </div>
+                                <div class="form-check">
+                                    {{ form.pied_page_active }}
+                                    {{ form.pied_page_active.label_tag }}
+                                </div>
+                                <div class="form-check">
+                                    {{ form.filigrane_active }}
+                                    {{ form.filigrane_active.label_tag }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <hr>
+                        
+                        <h5>Marges (en pouces)</h5>
+                        <div class="row">
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    {{ form.marge_haut.label_tag }}
+                                    {{ form.marge_haut }}
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    {{ form.marge_bas.label_tag }}
+                                    {{ form.marge_bas }}
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    {{ form.marge_gauche.label_tag }}
+                                    {{ form.marge_gauche }}
+                                </div>
+                            </div>
+                            <div class="col-md-3">
+                                <div class="form-group">
+                                    {{ form.marge_droite.label_tag }}
+                                    {{ form.marge_droite }}
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="form-group text-center mt-4">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="fas fa-save"></i> Enregistrer
+                            </button>
+                            <a href="{% url 'parametre_document_list' %}" 
+                               class="btn btn-secondary">
+                                Annuler
+                            </a>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock main_content %}

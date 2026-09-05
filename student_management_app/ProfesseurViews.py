@@ -2,11 +2,29 @@ import json
 from datetime import datetime
 from uuid import uuid4
 
+import requests
+from django.contrib import messages
+from django.contrib.auth.models import User
+from django.core.files.storage import FileSystemStorage
+from django.http import HttpResponse, HttpResponseRedirect, JsonResponse, FileResponse
+from django.shortcuts import render, get_object_or_404, redirect
+from django.urls import reverse
+from django.views.decorators.csrf import csrf_exempt
+from django.db.models import Count, Avg, Max, Min, Q
+from django.db.models import OuterRef, Subquery, Exists, Value
+from django.db.models.functions import Coalesce, Cast
+from django.db.models import IntegerField, DecimalField, CharField, DateField, PositiveIntegerField
+from decimal import Decimal
+from django.conf import settings
+from django.core.files.storage import default_storage
+import os
+
+
 from django.contrib import messages
 from django.core import serializers
 from django.forms import model_to_dict
 from django.http import HttpResponse, JsonResponse, HttpResponseRedirect
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 
@@ -80,9 +98,28 @@ def choose_Classe_To_Add_Notes(request):
     
     return render(request, "professeur_template/choose_Classe_To_Add_Notes.html", {"classes": classes})
 
+
 def choose_Classe_To_View_Notes(request):
-    classes = Classes.objects.filter(professeur_id=request.user.id)
-    return render(request,"professeur_template/choose_Classe_To_View_Notes.html",{"classes":classes})
+    try:
+        # Récupérer l'objet Professeur via la relation OneToOneField
+        professeur = Professeurs.objects.get(admin=request.user)
+        professeur_id = professeur.id
+        
+        print("professeur id : ", professeur_id)
+        
+        # Filtrer les classes qui ont au moins une matière enseignée par ce professeur
+        classes = Classes.objects.filter(
+            matieres__professeur_id=professeur_id
+        ).distinct()
+        
+    except Professeurs.DoesNotExist:
+        # Gérer le cas où l'utilisateur n'est pas un professeur
+        classes = Classes.objects.none()
+        print("Utilisateur n'est pas un professeur")
+    
+    return render(request, "professeur_template/choose_Classe_To_View_Notes.html", {"classes": classes})
+
+
 def choose_Classe_To_View_Results(request):
     classes = Classes.objects.filter(professeur_id=request.user.id)
     return render(request,"professeur_template/choose_Classe_To_View_Results.html",{"classes":classes})
@@ -198,6 +235,133 @@ def add_note(request, classe_id):
         'trimestres': trimestres, 
         'selected_trimestre_id': trimestre_id,
         'selected_trimestre': trimestre,  
+    })
+
+
+def create_note(request, eleve_id):
+    eleve = get_object_or_404(Students, pk=eleve_id)
+    matiere_id = request.GET.get('matiere')
+    trimestre_id = request.GET.get('trimestre')
+    classe_id = eleve.classe_id.id  # Extraire l'identifiant de la classe
+
+    # Vérifier si 'matiere_id' et 'trimestre_id' sont présents dans la requête
+    if not matiere_id or not trimestre_id:
+        messages.error(request, "Matière ou trimestre manquant.")
+        return redirect('view_note', classe_id=classe_id)
+
+    # Utiliser get_object_or_404 pour la matière
+    matiere = get_object_or_404(Matieres, id=matiere_id)
+    coefficient_matiere = matiere.coefficient
+
+    if request.method == 'POST':
+        evaluation_classe = request.POST.get('evaluation_classe')
+        devoir = request.POST.get('devoir')
+        composition = request.POST.get('composition')
+
+        note = Note.objects.create(
+            eleve=eleve,
+            matiere=matiere,
+            trimestre_id=trimestre_id,
+            coefficient=coefficient_matiere,
+            evaluation_classe=evaluation_classe,
+            devoir=devoir,
+            composition=composition
+        )
+        # Calculer la moyenne de la matière
+        note.calculer_moyenne_matiere()
+
+        # Attribuer le rang dans la matière
+        note.attribuer_rang_matiere()
+        remplir_rang_matiere()
+
+
+        messages.success(request, "La note a été ajoutée avec succès.")
+        return redirect('view_note', classe_id=classe_id)
+
+    return redirect('view_note', classe_id=classe_id)
+
+def remplir_rang_matiere():
+    # Récupérer toutes les notes
+    notes = Note.objects.all()
+
+    for note in notes:
+        # Vérifier si le champ rang_matiere est vide
+        if note.rang_matiere is None:
+            # Calculer et attribuer le rang
+            note.attribuer_rang_matiere()
+            note.save()
+
+def attribuer_rang_matiere(matiere, trimestre):
+    # Récupérer les notes pour la matière et le trimestre donnés
+    notes = Note.objects.filter(matiere=matiere, trimestre=trimestre).order_by('-moyenne_matiere')
+    
+    rang = 1
+    for note in notes:
+        note.rang_matiere = rang
+        note.save()
+        rang += 1
+
+def view_note(request, classe_id):
+    classe = get_object_or_404(Classes, pk=classe_id)
+    annee_scolaire = SessionYearModel.get_current_session()
+    eleves = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire).order_by("admin__first_name")
+    trimestres = Periode.objects.filter(annee_scolaire=annee_scolaire)
+
+    # Récupérer le professeur connecté
+    try:
+        professeur = Professeurs.objects.get(admin=request.user)
+        
+        # Filtrer seulement les matières que ce professeur enseigne dans cette classe
+        matieres = Matieres.objects.filter(classe_id=classe, professeur_id=professeur)
+        
+    except Professeurs.DoesNotExist:
+        matieres = Matieres.objects.none()
+        messages.error(request, "Profil professeur non trouvé")
+
+    matiere_id = request.GET.get('matiere', None)
+    if matiere_id:
+        matiere_selected = get_object_or_404(Matieres, pk=matiere_id)
+    else:
+        matiere_selected = matieres.first()
+
+    trimestre_id = request.GET.get('trimestre', None)
+    if trimestre_id:
+        trimestre_selected = get_object_or_404(Periode, pk=trimestre_id)
+    else:
+        trimestre_selected = Periode.objects.filter(annee_scolaire=annee_scolaire).first()
+
+    for matiere in matieres:
+        matiere.possede_deja_notes = Note.objects.filter(matiere=matiere, trimestre=trimestre_selected).exists()
+
+    # Calculer les rangs avant l'annotation des élèves
+    attribuer_rang_matiere(matiere_selected, trimestre_selected)
+
+    # Subquery pour obtenir les notes
+    notes_subquery = Note.objects.filter(
+        matiere=matiere_selected,
+        trimestre=trimestre_selected,
+        eleve_id=OuterRef('pk')
+    ).values('id', 'evaluation_classe', 'devoir', 'composition', 'moyenne_matiere', 'rang_matiere')[:1]
+
+    # Annotation des élèves avec leurs notes
+    eleves = eleves.annotate(
+        note_id=Subquery(notes_subquery.values('id')),
+        evaluation_classe=Coalesce(Subquery(notes_subquery.values('evaluation_classe')), Cast(0, output_field=DecimalField())),
+        devoir=Coalesce(Subquery(notes_subquery.values('devoir')), Cast(0, output_field=DecimalField())),
+        composition=Coalesce(Subquery(notes_subquery.values('composition')), Cast(0, output_field=DecimalField())),
+        moyenne_matiere=Coalesce(Subquery(notes_subquery.values('moyenne_matiere')), Cast(0, output_field=DecimalField())),
+        rang_matiere=Coalesce(Subquery(notes_subquery.values('rang_matiere')), Cast(0, output_field=IntegerField()))
+    )
+    notes = Note.objects.filter(trimestre=trimestre_selected, matiere=matiere_selected)
+
+    return render(request, 'professeur_template/view_note.html', {
+        'classe': classe,
+        'eleves': eleves,
+        'matieres': matieres,
+        'matiere_selected': matiere_selected,
+        'trimestres': trimestres,
+        'trimestre_selected': trimestre_selected,
+        'notes': notes,
     })
 
 

@@ -1,0 +1,53 @@
+<!-- templates/Gestbull/selection_statistiques.html -->
+{% extends 'hod_template/base_template.html' %}
+{% load static %}
+
+{% block page_title %}
+Sélection des statistiques
+{% endblock page_title %}
+
+{% block main_content %}
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Statistiques par classe et trimestre</h3>
+                </div>
+                <div class="card-body">
+                    <form method="get" action="{% url 'afficher_statistiques' %}" class="form-inline">
+                        <div class="row">
+                            <div class="col-md-5">
+                                <div class="form-group">
+                                    <label for="classe_id">Classe :</label>
+                                    <select name="classe_id" id="classe_id" class="form-control" required>
+                                        <option value="">-- Sélectionnez une classe --</option>
+                                        {% for classe in classes %}
+                                        <option value="{{ classe.id }}">{{ classe.classe_name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-5">
+                                <div class="form-group">
+                                    <label for="trimestre_id">Trimestre :</label>
+                                    <select name="trimestre_id" id="trimestre_id" class="form-control" required>
+                                        <option value="">-- Sélectionnez un trimestre --</option>
+                                        {% for trimestre in trimestres %}
+                                        <option value="{{ trimestre.id }}">{{ trimestre.periode_name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </div>
+                            </div>
+                            <div class="col-md-2">
+                                <button type="submit" class="btn btn-primary">Voir les statistiques</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock main_content %}

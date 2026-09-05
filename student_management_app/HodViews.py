@@ -18,7 +18,7 @@ from django.core.files.storage import default_storage
 import os
 
 from student_management_app.forms import AddStudentForm, EditStudentForm, AddPeriodeForm, EditPeriodeForm, AddExamenBlancForm
-from student_management_app.models import CustomUser, Professeurs, Classes, Matieres, Students, SessionYearModel, \
+from student_management_app.models import ArchiveAnnee, CustomUser, MoyenneCategorie, Professeurs, Classes, Matieres, PromotionHistorique, StatsClasseTrimestre, Students, SessionYearModel, \
     FeedBackStudent, FeedBackProfesseurs, LeaveReportStudent, LeaveReportProfesseur, Attendance, AttendanceReport, \
     NotificationStudent, NotificationProfesseurs, Periode, CategorieMatiere, Note, RangMatiere, Moyenne, MoyenneAnnuelle, \
         Bulletin, Comportement, ExamenBlanc, NumeroTableExamen, ExamenNote, MoyenneExamen, Economes, Secretaire, Surveillant
@@ -56,6 +56,14 @@ import decimal
 
 
 from django.contrib.staticfiles import finders
+
+from openpyxl import Workbook
+from django.http import HttpResponse
+
+
+import decimal
+from django.db.models import Exists, OuterRef
+
 
 school_name = "LYCEE DE SOTUBOUA"
 
@@ -139,6 +147,20 @@ def add_anneescolaire_save(request):
             messages.error(request, f"Failed to Add Session: {str(e)}")
             return HttpResponseRedirect(reverse("add_anneescolaire"))
         
+# views.py
+def delete_anneescolaire(request, annee_id):
+    if request.method == 'POST':
+        try:
+            annee = SessionYearModel.objects.get(id=annee_id)
+            nom_annee = annee.nom
+            annee.delete()
+            messages.success(request, f"L'année scolaire {nom_annee} a été supprimée avec succès.")
+        except SessionYearModel.DoesNotExist:
+            messages.error(request, "L'année scolaire n'existe pas.")
+        except Exception as e:
+            messages.error(request, f"Une erreur est survenue : {str(e)}")
+    return redirect('manage_anneescolaire')
+        
 
 def add_periode(request):
     form=AddPeriodeForm()
@@ -167,6 +189,27 @@ def add_periode_save(request):
         else:
             form=AddPeriodeForm(request.POST)
             return render(request, "hod_template/add_periode_template.html", {"form": form})
+        
+def delete_periode(request, periode_id):
+    if request.method == 'POST':
+        try:
+            periode = Periode.objects.get(id=periode_id)
+            
+            # Vérifier si l'année scolaire est terminée
+            if periode.annee_scolaire.is_complete:
+                messages.error(request, "Impossible de supprimer une période d'une année scolaire terminée.")
+                return redirect('manage_periode')
+            
+            nom_periode = periode.periode_name
+            periode.delete()
+            messages.success(request, f"La période '{nom_periode}' a été supprimée avec succès.")
+            
+        except Periode.DoesNotExist:
+            messages.error(request, "La période n'existe pas.")
+        except Exception as e:
+            messages.error(request, f"Une erreur est survenue : {str(e)}")
+    
+    return redirect('manage_periode')
 
 
 
@@ -307,6 +350,33 @@ def list_eleve_examen_generate_pdf(request, examen_blanc_id):
     return response
 
 
+
+
+def add_secretaire_save(request):
+    if request.method!="POST":
+        return HttpResponse("Method Not Allowed")
+    else:
+        first_name=request.POST.get("first_name")
+        last_name=request.POST.get("last_name")
+        username=request.POST.get("username")
+        email=request.POST.get("email")
+        password=request.POST.get("password")
+        address=request.POST.get("address")
+        try:
+            user=CustomUser.objects.create_user(username=username,password=password,email=email,last_name=last_name,first_name=first_name,user_type="5")
+            user.secretaires.address=address
+            user.save()
+            messages.success(request,"Successfully Added secretaire")
+            return HttpResponseRedirect(reverse("add_secretaire"))
+        except Exception as e:
+            messages.error(request,f"Failed to Add secretaire: {str(e)}")
+            print(e)
+            return HttpResponseRedirect(reverse("add_secretaire"))
+
+
+def add_secretaire(request):
+    return render(request,"hod_template/add_secretaire_template.html")
+
 def add_professeur(request):
     return render(request,"hod_template/add_professeur_template.html")
 
@@ -321,7 +391,7 @@ def add_professeur_save(request):
         password=request.POST.get("password")
         address=request.POST.get("address")
         try:
-            user=CustomUser.objects.create_user(username=username,password=password,email=email,last_name=last_name,first_name=first_name,user_type=2)
+            user=CustomUser.objects.create_user(username=username,password=password,email=email,last_name=last_name,first_name=first_name,user_type="2")
             user.professeurs.address=address
             user.save()
             messages.success(request,"Successfully Added Professeur")
@@ -329,7 +399,9 @@ def add_professeur_save(request):
         except Exception as e:
             messages.error(request,f"Failed to Add Professeur: {str(e)}")
             return HttpResponseRedirect(reverse("add_professeur"))
-        
+
+
+
 def add_econome(request):
     return render(request,"hod_template/add_econome_template.html")
 
@@ -457,7 +529,9 @@ def add_student_save(request):
             annee_scolaire_id = form.cleaned_data["annee_scolaire"]
             date_naissance = form.cleaned_data["date_naissance"]
             aptitude_sport = form.cleaned_data["aptitude_sport"]
-            classe_id = form.cleaned_data["classe"]
+            classe_obj = form.cleaned_data["classe"]
+            annee_scolaire_obj = form.cleaned_data["annee_scolaire"]
+
             sex = form.cleaned_data["sex"]
 
             # Génération automatique de l'email et du mot de passe
@@ -480,12 +554,12 @@ def add_student_save(request):
                     email=email,
                     last_name=last_name,
                     first_name=first_name,
-                    user_type=3
+                    user_type="3"
                 )
                 
                 # Récupérer les objets liés
-                classe_obj = Classes.objects.get(id=classe_id)
-                annee_scolaire_obj = SessionYearModel.objects.get(id=annee_scolaire_id)
+                # classe_obj = Classes.objects.get(id=classe_id)
+                # annee_scolaire_obj = SessionYearModel.objects.get(id=annee_scolaire_id)
                 
                 # Mettre à jour le profil étudiant
                 user.students.address = address
@@ -498,7 +572,7 @@ def add_student_save(request):
                 user.students.date_naissance = date_naissance
                 user.students.aptitude_sport = aptitude_sport
                 user.students.profile_pic = profile_pic_url
-                user.save()
+                user.students.save()
                 
                 # Préparer les données pour l'affichage
                 generated_credentials = {
@@ -524,6 +598,7 @@ def add_student_save(request):
                 return render(request, "hod_template/add_student_template.html", {"form": form})
         else:
             return render(request, "hod_template/add_student_template.html", {"form": form})
+
 
 def add_student(request):
     form = AddStudentForm()
@@ -564,10 +639,59 @@ def add_matiere_save(request):
             return HttpResponseRedirect(reverse("voirClasses"))
 
 
+def export_professeurs_excel(request):
+    professeurs = Professeurs.objects.all().order_by("admin__first_name")
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Liste des Professeurs"
+
+    # En-têtes
+    headers = [
+        "N°",
+        "Nom",
+        "Prénom",
+        "Email",
+        "Adresse",
+        "Nombre d'élèves enseignés",
+        "Dernière connexion",
+        "Date d'inscription",
+    ]
+    ws.append(headers)
+
+    # Données
+    for i, prof in enumerate(professeurs, start=1):
+        ws.append([
+            i,
+            prof.admin.first_name,
+            prof.admin.last_name,
+            prof.admin.email,
+            prof.address,
+            prof.nombre_eleves_enseignes(),
+            prof.admin.last_login.strftime("%d-%m-%Y %H:%M") if prof.admin.last_login else "",
+            prof.admin.date_joined.strftime("%d-%m-%Y"),
+        ])
+
+    # Réponse HTTP
+    response = HttpResponse(
+        content_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    )
+    response["Content-Disposition"] = "attachment; filename=liste_professeurs.xlsx"
+
+    wb.save(response)
+    return response
+
+
+
 def manage_professeur(request):
     context = {"professeurs": Professeurs.objects.all().order_by("admin__first_name"),
                }
     return render(request,"hod_template/manage_professeur_template.html",context)
+
+def manage_secretaire(request):
+    context = {"secretaires": Secretaire.objects.all().order_by("admin__first_name"),
+               }
+    return render(request,"hod_template/manage_secretaire_template.html",context)
 
 def manage_econome(request):
     context = {"economes": Economes.objects.all().order_by("admin__first_name"),
@@ -620,6 +744,133 @@ def manage_periode(request):
 def manage_examen(request):
     examens=ExamenBlanc.objects.all()
     return render(request,"hod_template/examens_template.html",{"examens":examens})
+
+def edit_examen(request):
+    if request.method == "POST":
+        try:
+            # Récupérer l'ID de l'examen à modifier
+            examen_id = request.POST.get('examen_id')
+            if not examen_id:
+                messages.error(request, "ID de l'examen manquant.")
+                return redirect('liste_examens')
+            
+            # Récupérer l'examen existant
+            examen = get_object_or_404(ExamenBlamen, id=examen_id)
+            
+            # Récupérer les nouvelles données du formulaire
+            nom = request.POST.get('nom')
+            annee_scolaire_id = request.POST.get('annee_scolaire')
+            classes_ids = request.POST.getlist('classes')  # getlist pour les checkboxes multiples
+            
+            # Validation des données
+            if not nom or not annee_scolaire_id or not classes_ids:
+                messages.error(request, "Tous les champs sont obligatoires.")
+                return redirect('liste_examens')
+            
+            # Vérifier si l'année scolaire existe
+            annee_scolaire = get_object_or_404(SessionYearModel, id=annee_scolaire_id)
+            
+            # Vérifier si les classes existent
+            classes_concernées = []
+            for classe_id in classes_ids:
+                classe = get_object_or_404(Classes, id=classe_id)
+                classes_concernées.append(classe)
+            
+            # Mettre à jour l'examen
+            examen.nom = nom.strip()
+            examen.annee_scolaire = annee_scolaire
+            
+            # Sauvegarder d'abord l'examen pour avoir un ID
+            examen.save()
+            
+            # Mettre à jour les classes concernées (ManyToMany)
+            # D'abord, on efface les anciennes relations
+            examen.classes_concernees.clear()
+            
+            # Ensuite, on ajoute les nouvelles classes
+            for classe in classes_concernées:
+                examen.classes_concernees.add(classe)
+            
+            # Sauvegarder à nouveau pour persister les relations ManyToMany
+            examen.save()
+            
+            messages.success(request, f"L'examen '{examen.nom}' a été modifié avec succès.")
+            
+            # Si la requête est AJAX, retourner une réponse JSON
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': True,
+                    'message': f"L'examen '{examen.nom}' a été modifié avec succès.",
+                    'examen_id': examen.id,
+                    'examen_nom': examen.nom
+                })
+            
+        except Exception as e:
+            error_message = f"Une erreur s'est produite lors de la modification : {str(e)}"
+            messages.error(request, error_message)
+            
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': False,
+                    'message': error_message
+                }, status=400)
+    
+    # Redirection par défaut
+    return redirect('manage_examen')
+
+
+# Fonction pour l'assignation des numéros de table
+def assigner_numero_table(request):
+    if request.method == "POST":
+        try:
+            examen_id = request.POST.get('examen_id')
+            examen = get_object_or_404(ExamenBlanc, id=examen_id)
+            
+            # Vérifier si des numéros ont déjà été attribués
+            from .models import NumeroTableExamen
+            if NumeroTableExamen.objects.filter(examen_blanc=examen).exists():
+                messages.warning(request, f"Les numéros de table ont déjà été attribués pour l'examen '{examen.nom}'. Ils seront réinitialisés.")
+                # Supprimer les anciens numéros
+                NumeroTableExamen.objects.filter(examen_blanc=examen).delete()
+            
+            # Appeler la méthode du modèle
+            examen.assigner_numero_table()
+            
+            # Récupérer le nombre d'élèves affectés
+            num_tables = NumeroTableExamen.objects.filter(examen_blanc=examen).count()
+            
+            messages.success(request, f"Les numéros de table ont été assignés avec succès à {num_tables} élèves pour l'examen '{examen.nom}'.")
+            
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': True,
+                    'message': f"Les numéros de table ont été assignés avec succès à {num_tables} élèves.",
+                    'num_tables': num_tables
+                })
+                
+        except Exception as e:
+            error_message = f"Erreur lors de l'assignation des numéros : {str(e)}"
+            messages.error(request, error_message)
+            
+            if request.headers.get('x-requested-with') == 'XMLHttpRequest':
+                return JsonResponse({
+                    'success': False,
+                    'message': error_message
+                }, status=400)
+    
+    return redirect('manage_examen')
+
+def delete_examen(request, examen_id):
+    examen = get_object_or_404(ExamenBlanc, id=examen_id)
+
+    if request.method == "POST":
+        examen.delete()
+        messages.success(request, "Examen supprimé avec succès.")
+        return redirect('manage_examen')
+
+    messages.error(request, "Action non autorisée.")
+    return redirect('manage_examen')
+
 
 def choose_examen_to_add_note(request):
     annee_scolaire_id = request.GET.get('annee_scolaire', None)
@@ -683,6 +934,8 @@ def manage_classe(request):
     return render(request, "hod_template/manage_classe_template.html", context)
 
 def showClasse(request, classe_id):
+
+
     classe = get_object_or_404(Classes, pk=classe_id)
 
     # Récupérer l'année scolaire sélectionnée, sinon l'année en cours
@@ -723,6 +976,62 @@ def showClasse(request, classe_id):
         'trimestres':trimestres,
     })
 
+
+def export_eleves_classe_excel(request, classe_id):
+    classe = get_object_or_404(Classes, pk=classe_id)
+
+    # Année scolaire
+    annee_scolaire_id = request.GET.get('annee_scolaire')
+    if annee_scolaire_id:
+        annee_scolaire = get_object_or_404(SessionYearModel, pk=annee_scolaire_id)
+    else:
+        annee_scolaire = SessionYearModel.objects.filter(is_complete=False).first()
+
+    eleves = Students.objects.filter(
+        classe_id=classe,
+        annee_scolaire=annee_scolaire
+    ).order_by('admin__first_name')
+
+    # Création du fichier Excel
+    wb = Workbook()
+    ws = wb.active
+    ws.title = f"Classe {classe.classe_name}"
+
+    # En-têtes
+    headers = [
+        "N°", "Nom", "Prénom", "Matricule",
+        "Date de naissance", "Sexe",
+        "Statut", "Aptitude Sport", "Contact Parent"
+    ]
+    ws.append(headers)
+
+    # Données
+    for i, eleve in enumerate(eleves, start=1):
+        ws.append([
+            i,
+            eleve.admin.first_name,
+            eleve.admin.last_name,
+            eleve.numero_matricule,
+            eleve.date_naissance.strftime("%d-%m-%Y") if eleve.date_naissance else "",
+            eleve.gender,
+            eleve.statut,
+            eleve.aptitude_sport,
+            eleve.contact_parent
+        ])
+
+    # Réponse HTTP
+    response = HttpResponse(
+        content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    )
+    response['Content-Disposition'] = (
+        f'attachment; filename=Liste_eleves_{classe.classe_name}.xlsx'
+    )
+
+    wb.save(response)
+    return response
+
+
+
 def voirClasses(request):
     classes = Classes.objects.all()
     return render(request,"hod_template/voir-classes.html",{"classes":classes})
@@ -738,17 +1047,27 @@ def choose_Classe_To_View_Results(request):
 
 def delete_student(request, student_id):
     student = get_object_or_404(Students, pk=student_id)
-    student.delete()
+    user = student.admin
+    user.delete()
     messages.success(request, "L'élève a été supprimé avec succès.")
     return redirect('manage_classe')  # Redirige vers la vue qui liste les classes ou les élèves
 def delete_professeur(request, professeur_id):
     professeur = get_object_or_404(Professeurs, pk=professeur_id)
-    professeur.delete()
+    user = professeur.admin
+    user.delete()
     messages.success(request, "Le professeur a été supprimé avec succès.")
     return redirect('manage_professeur')  # Redirige vers la vue qui liste les classes ou les élèves
+def delete_secretaire(request, secretaire_id):
+    secretaire = get_object_or_404(Secretaire, pk=secretaire_id)
+    user = secretaire.admin
+    user.delete()  # 🔥 supprime le compte + le secrétaire
+    
+    messages.success(request, "Le secrétaire a été supprimé avec succès.")
+    return redirect('manage_secretaire')  # Redirige vers la vue qui liste les classes ou les élèves
 def delete_econome(request, econome_id):
     econome = get_object_or_404(Economes, pk=econome_id)
-    econome.delete()
+    user = econome.admin
+    user.delete()
     messages.success(request, "L'econome a été supprimé avec succès.")
     return redirect('manage_econeme')  # Redirige vers la vue qui liste les classes ou les élèves
 def delete_classe(request, classe_id):
@@ -761,6 +1080,11 @@ def delete_matiere(request, matiere_id):
     matiere.delete()
     messages.success(request, "La matière a été supprimé avec succès.")
     return redirect('manage_matiere')  # Redirige vers la vue qui liste les classes ou les élèves
+def delete_categorie(request, categorie_id):
+    categorie = get_object_or_404(CategorieMatiere, pk=categorie_id)
+    categorie.delete()
+    messages.success(request, "La categorie matière a été supprimé avec succès.")
+    return redirect('manage_categorie')  # Redirige vers la vue qui liste les classes ou les élèves
 def delete_note(request, note_id):
     note = get_object_or_404(Note, pk=note_id)
     classe_id = note.eleve.classe_id.id 
@@ -818,6 +1142,62 @@ def edit_professeur_save(request):
         except Exception as e:
             messages.error(request, f"Failed to Edit Professeur: {str(e)}")
             return HttpResponseRedirect(reverse("edit_professeur", kwargs={"professeur_id": professeur_id}))
+
+
+def edit_secretaire(request, secretaire_id):
+    print(f"Received secretaire_id: {secretaire_id}")  # Debug
+    try:
+        secretaire = Secretaire.objects.get(id=secretaire_id)
+        print(f"Found secretaire: {secretaire.id}")  # Debug
+        return render(request, "hod_template/edit_secretaire_template.html", {"secretaire": secretaire, "id": secretaire.id})
+    except Secretaire.DoesNotExist:
+        print("Secretaire not found!")  # Debug
+        messages.error(request, "Le(La) secretaire spécifié n'existe pas.")
+        return HttpResponseRedirect(reverse("manage_secretaire"))
+
+def edit_secretaire_save(request):
+    if request.method != "POST":
+        return HttpResponse("<h2>Method Not Allowed</h2>")
+
+    secretaire_id = request.POST.get("secretaire_id")
+    first_name = request.POST.get("first_name")
+    last_name = request.POST.get("last_name")
+    email = request.POST.get("email")
+    username = request.POST.get("username")
+    address = request.POST.get("address")
+
+    try:
+        # 1️⃣ Récupérer le secretaire
+        secretaire_model = Secretaire.objects.get(id=secretaire_id)
+
+        # 2️⃣ Récupérer l'utilisateur associé
+        user = secretaire_model.admin
+
+        # 3️⃣ Mettre à jour l'utilisateur
+        user.first_name = first_name
+        user.last_name = last_name
+        user.email = email
+        user.username = username
+        user.save()
+
+        # 4️⃣ Mettre à jour le secretaire
+        secretaire_model.address = address
+        secretaire_model.save()
+
+        messages.success(request, "Successfully Edited secretaire")
+        return HttpResponseRedirect(
+            reverse("edit_secretaire", kwargs={"secretaire_id": secretaire_id})
+        )
+
+    except Secretaire.DoesNotExist:
+        messages.error(request, "Le(La) secretaire spécifié n'existe pas.")
+        return HttpResponseRedirect(reverse("manage_secretaire"))
+
+    except Exception as e:
+        messages.error(request, f"Failed to Edit secretaire: {str(e)}")
+        return HttpResponseRedirect(reverse("manage_secretaire"))
+
+
 
 def edit_student(request,student_id):
     request.session['student_id']=student_id
@@ -1333,7 +1713,7 @@ def list_de_note_classe(request, classe_id):
     elements = []
     heading_style = getSampleStyleSheet()['Heading2']
     heading_style.alignment = 1
-    elements.append(Paragraph("LYCÉE DE SOTOUBOUA", heading_style))
+    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
     elements.append(Paragraph("Matière: "))
     elements.append(Paragraph("Coefficient: "))
     elements.append(Paragraph("Professeur: "))
@@ -1341,7 +1721,7 @@ def list_de_note_classe(request, classe_id):
     elements.append(table)
     footing_style = getSampleStyleSheet()['Heading3']
     footing_style.alignment = 2
-    elements.append(Paragraph("Fait à Sotouboua le : ", footing_style))
+    elements.append(Paragraph("Fait à BLITTA le : ", footing_style))
     elements.append(Paragraph("   ", footing_style))
     elements.append(Paragraph("   ", footing_style))
     elements.append(Paragraph("Signature", footing_style))
@@ -1378,9 +1758,23 @@ def list_eleve_classe_generate_pdf(request, classe_id):
     doc = SimpleDocTemplate(buffer, pagesize=letter)
 
     # Créer un tableau pour les données des élèves
-    col_widths = [30, 150, 200, 80, 50, 50]
-    table_data = [['N°', 'NOM', 'PRENOM', 'N° MATRICULE', 'SEXE', 'STATUT']] + \
-                 [[str(i), eleve.admin.first_name, eleve.admin.last_name, eleve.numero_matricule, eleve.gender, eleve.statut] for i, eleve in enumerate(eleves, start=1)]
+    col_widths = [20, 110, 135, 80, 80, 40, 30, 40, 55]
+
+    table_data = [['N°', 'NOM', 'PRENOM', 'MATRICULE', 'Dte Naissance', 'SEX', 'STA', 'APT', 'CONTACT']] + [
+        [
+            str(i),
+            eleve.admin.first_name,
+            eleve.admin.last_name,
+            eleve.numero_matricule,
+            eleve.date_naissance.strftime("%d-%m-%Y"),  # format jj-mm-yyyy
+            eleve.gender,
+            eleve.statut,
+            eleve.aptitude_sport,
+            eleve.contact_parent
+        ]
+        for i, eleve in enumerate(eleves, start=1)
+    ]
+
     table = Table(table_data, colWidths=col_widths, rowHeights=None)
 
     # Appliquer un style au tableau
@@ -1411,8 +1805,8 @@ def list_eleve_classe_generate_pdf(request, classe_id):
     # elements.append(img)
     heading_style = getSampleStyleSheet()['Heading2']
     heading_style.alignment = 1  # 0=Left, 1=Center, 2=Right
-    elements.append(Paragraph("LYCÉE DE SOTOUBOUA", heading_style))
-    elements.append(Paragraph("Liste de la Classe de " + classe.classe_name, getSampleStyleSheet()['Heading1']))
+    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
+    elements.append(Paragraph("Liste des élèves de la Classe de " + classe.classe_name, getSampleStyleSheet()['Heading1']))
     elements.append(table)
     elements.append(Paragraph("TITULAIRE: "+ classe.titulaire.admin.first_name, heading_style))
     
@@ -1443,7 +1837,7 @@ def generate_professeur_list_pdf(request):
     # Créer un tableau pour les données des élèves
     col_widths = [30, 200, 200, 100]
     table_data = [['N°', 'NOM', 'PRENOM', 'Nombres d\'élèves']] + \
-                 [[str(i), prof.nom, prof.prenom, prof.nombre_eleves_enseignes()] for i, prof in enumerate(profs, start=1)]
+                 [[str(i), prof.admin.first_name, prof.admin.last_name, prof.nombre_eleves_enseignes()] for i, prof in enumerate(profs, start=1)]
     table = Table(table_data, colWidths=col_widths, rowHeights=None)
 
     # Appliquer un style au tableau
@@ -1461,7 +1855,8 @@ def generate_professeur_list_pdf(request):
     elements = []
     heading_style = getSampleStyleSheet()['Heading2']
     heading_style.alignment = 1  # 0=Left, 1=Center, 2=Right
-    elements.append(Paragraph("LYCÉE DE SOTOUBOUA", heading_style))
+    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
+    elements.append(Paragraph("Liste des Professeurs ", getSampleStyleSheet()['Heading1']))
     elements.append(table)
     
 
@@ -1474,7 +1869,7 @@ def generate_professeur_list_pdf(request):
 
     # Retourner le PDF en tant que réponse HTTP pour le téléchargement ou l'affichage
     response = HttpResponse(content_type='application/pdf')
-    response['Content-Disposition'] = 'attachment; filename="example.pdf"'
+    response['Content-Disposition'] = 'attachment; filename="list-prof.pdf"'
     response.write(pdf)
     return response
 
@@ -1571,30 +1966,35 @@ def add_note(request, classe_id):
         else:
             # Créer toutes les notes d'abord
             notes_created = []
+            # Dans votre boucle : for eleve in eleves:
             for eleve in eleves:
+                # Condition : Si c'est de l'EPS et que l'élève est inapte, on saute l'enregistrement
+                if matiere.matiere_name == "EPS" and eleve.aptitude_sport == "Inapte":
+                    continue 
+                
                 evaluation_classe = request.POST.get(f"evaluation_classe_{eleve.id}")
                 devoir = request.POST.get(f"devoir_{eleve.id}")
                 composition = request.POST.get(f"composition_{eleve.id}")
                 
-                coefficient_matiere = matiere.coefficient
-            
-                note = Note.objects.create(
-                    eleve=eleve,
-                    matiere=matiere,
-                    coefficient=coefficient_matiere,
-                    numero_matiere=numero_matiere,
-                    evaluation_classe=evaluation_classe,
-                    devoir=devoir,
-                    composition=composition,
-                    trimestre=trimestre  
-                )
-                notes_created.append(note)
+                # On vérifie quand même qu'on a reçu des données (sécurité)
+                if evaluation_classe is not None:
+                    note = Note.objects.create(
+                        eleve=eleve,
+                        matiere=matiere,
+                        coefficient=matiere.coefficient,
+                        numero_matiere=numero_matiere,
+                        evaluation_classe=evaluation_classe,
+                        devoir=devoir,
+                        composition=composition,
+                        trimestre=trimestre  
+                    )
+                    notes_created.append(note)
                 
                 # Calculer la moyenne de la matière
-                note.calculer_moyenne_matiere()
+                # note.calculer_moyenne_matiere()
 
                 # Attribuer le rang dans la matière
-                note.attribuer_rang_matiere()
+                # note.attribuer_rang_matiere()
             
             # Un seul message de succès après avoir créé toutes les notes
             messages.success(request, f"Les notes de {matiere.matiere_name} ont été ajoutées avec succès pour {len(notes_created)} élèves!")
@@ -1604,18 +2004,18 @@ def add_note(request, classe_id):
             matiere.possede_deja_notes = Note.objects.filter(matiere=matiere, trimestre=trimestre).exists()
 
         # Effectuer les calculs de moyenne trimestrielle et annuelle
-        for eleve in eleves:
-            # Calculer la moyenne trimestrielle pour l'élève
-            eleve.calculer_moyenne_par_periode(trimestre)
+        # for eleve in eleves:
+        #     # Calculer la moyenne trimestrielle pour l'élève
+        #     eleve.calculer_moyenne_par_periode(trimestre)
 
-            # Attribuer le rang trimestriel
-            eleve.attribuer_rang_par_periode(trimestre)
+        #     # Attribuer le rang trimestriel
+        #     eleve.attribuer_rang_par_periode(trimestre)
 
-            # Calculer la moyenne annuelle pour l'élève
-            eleve.calculer_moyenne_annuelle(annee_scolaire)
+        #     # Calculer la moyenne annuelle pour l'élève
+        #     eleve.calculer_moyenne_annuelle(annee_scolaire)
 
-            # Attribuer le rang annuel
-            eleve.attribuer_rang_annuel(annee_scolaire)
+        #     # Attribuer le rang annuel
+        #     eleve.attribuer_rang_annuel(annee_scolaire)
     
     # marquer les matières avec des notes déjà existantes
     if trimestre:
@@ -1798,13 +2198,16 @@ def attribuer_rang_matiere_examen(examen, matiere):
         note.save()
         rang += 1
 
+from django.db.models import OuterRef, Subquery, DecimalField, IntegerField, F, Value
+from django.db.models.functions import Coalesce, Cast
+from decimal import Decimal
+
 def view_note_Examen(request, examen_blanc_id):
     examen_blanc = get_object_or_404(ExamenBlanc, pk=examen_blanc_id)
     classe_concerne = examen_blanc.classes_concernees.all().first()
     matieres = Matieres.objects.filter(classe_id=classe_concerne)
     eleves = NumeroTableExamen.objects.filter(examen_blanc=examen_blanc).order_by("numero_table")
     
-
     matiere_id = request.GET.get('matiere', None)
     if matiere_id:
         matiere_selected = get_object_or_404(Matieres, pk=matiere_id)
@@ -1814,8 +2217,7 @@ def view_note_Examen(request, examen_blanc_id):
     for matiere in matieres:
         matiere.possede_deja_notes = ExamenNote.objects.filter(matiere=matiere, examen=examen_blanc).exists()
 
-    # Calculer les rangs avant l'annotation des élèves
-    #attribuer_rang_matiere(matiere_selected, trimestre_selected)
+    # Calculer les rangs
     attribuer_rang_matiere_examen(examen_blanc, matiere_selected)
 
     # Subquery pour obtenir les notes
@@ -1828,9 +2230,8 @@ def view_note_Examen(request, examen_blanc_id):
     # Annotation des élèves avec leurs notes
     eleves = eleves.annotate(
         note_id=Subquery(notes_subquery.values('id')),
-        note=Coalesce(Subquery(notes_subquery.values('note')), Cast(0, output_field=DecimalField())),
-        
-        rang_matiere=Coalesce(Subquery(notes_subquery.values('rang_matiere')), Cast(0, output_field=IntegerField()))
+        note=Coalesce(Subquery(notes_subquery.values('note')), Value(0, output_field=DecimalField(max_digits=5, decimal_places=2))),
+        rang_matiere=Coalesce(Subquery(notes_subquery.values('rang_matiere')), Value(0, output_field=IntegerField()))
     )
     notes = ExamenNote.objects.filter(examen=examen_blanc, matiere=matiere_selected)
 
@@ -1842,50 +2243,142 @@ def view_note_Examen(request, examen_blanc_id):
         'notes': notes,
     })
 
-def view_note(request, classe_id):
+def create_note_examen(request, numero_table_id):
+    if request.method == 'POST':
+        matiere_id = request.GET.get('matiere')
+        examen_blanc_id = request.GET.get('examen')
+        
+        try:
+            numero_table_eleve = NumeroTableExamen.objects.get(pk=numero_table_id)
+            matiere = Matieres.objects.get(pk=matiere_id)
+            examen = ExamenBlanc.objects.get(pk=examen_blanc_id)
+            
+            note_value = request.POST.get('note')
+            coefficient = request.POST.get('coefficient', 1)
+            
+            # Créer la note
+            note = ExamenNote.objects.create(
+                examen=examen,
+                numero_table_eleve=numero_table_eleve,
+                matiere=matiere,
+                coefficient=Decimal(coefficient),
+                note=Decimal(note_value)
+            )
+            
+            # Attribuer le rang
+            note.attribuer_rang_matiere()
+            
+            messages.success(request, "Note ajoutée avec succès!")
+        except Exception as e:
+            messages.error(request, f"Erreur lors de l'ajout: {str(e)}")
+        
+        return redirect('view_note_Examen', examen_blanc_id=examen_blanc_id)
+    
+    return redirect('view_note_Examen', examen_blanc_id=examen_blanc_id)
+
+def edit_note_examen(request, note_id):
+    if request.method == 'POST':
+        try:
+            note = ExamenNote.objects.get(pk=note_id)
+            nouvelle_note = request.POST.get('note')
+            note.note = Decimal(nouvelle_note)
+            note.save()
+            
+            # Recalculer le rang
+            note.attribuer_rang_matiere()
+            
+            messages.success(request, "Note modifiée avec succès!")
+        except Exception as e:
+            messages.error(request, f"Erreur lors de la modification: {str(e)}")
+        
+        return redirect('view_note_Examen', examen_blanc_id=note.examen.id)
+    
+    return redirect('view_note_Examen', examen_blanc_id=note.examen.id)
+
+def delete_note_examen(request, note_id):
+    try:
+        note = ExamenNote.objects.get(pk=note_id)
+        examen_id = note.examen.id
+        note.delete()
+        messages.success(request, "Note supprimée avec succès!")
+    except Exception as e:
+        messages.error(request, f"Erreur lors de la suppression: {str(e)}")
+    
+    return redirect('view_note_Examen', examen_blanc_id=examen_id)
+
+def attribuer_rang_matiere_examen(examen_blanc, matiere):
+    notes_matiere = ExamenNote.objects.filter(
+        matiere=matiere,
+        examen=examen_blanc
+    ).order_by('-note')
+    
+    for index, note in enumerate(notes_matiere, start=1):
+        note.rang_matiere = index
+        note.save()
+
+
+def view_note(request, classe_id=None):
+    # Si classe_id est passé dans les paramètres GET
+    if not classe_id:
+        classe_id = request.GET.get('classe_id')
+    
     classe = get_object_or_404(Classes, pk=classe_id)
     matieres = Matieres.objects.filter(classe_id=classe.id).order_by("matiere_name")
     annee_scolaire = SessionYearModel.get_current_session()
     eleves = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire).order_by("admin__first_name")
     trimestres = Periode.objects.filter(annee_scolaire=annee_scolaire)
 
-    matiere_id = request.GET.get('matiere', None)
-    if matiere_id:
-        matiere_selected = get_object_or_404(Matieres, pk=matiere_id)
-    else:
-        matiere_selected = matieres.first()
-
+    # Récupérer le trimestre depuis GET
     trimestre_id = request.GET.get('trimestre', None)
     if trimestre_id:
         trimestre_selected = get_object_or_404(Periode, pk=trimestre_id)
     else:
-        trimestre_selected = Periode.objects.filter(annee_scolaire=annee_scolaire).first()
+        # Par défaut, prendre le premier trimestre ouvert ou le premier tout court
+        trimestre_ouvert = trimestres.filter(is_complete=False).first()
+        if trimestre_ouvert:
+            trimestre_selected = trimestre_ouvert
+        else:
+            trimestre_selected = trimestres.first()
 
+    # Récupérer la matière depuis GET
+    matiere_id = request.GET.get('matiere', None)
+    if matiere_id:
+        matiere_selected = get_object_or_404(Matieres, pk=matiere_id)
+    else:
+        matiere_selected = matieres.first() if matieres.exists() else None
+
+    # Marquer les matières qui ont déjà des notes
     for matiere in matieres:
-        matiere.possede_deja_notes = Note.objects.filter(matiere=matiere, trimestre=trimestre_selected).exists()
+        matiere.possede_deja_notes = Note.objects.filter(
+            matiere=matiere, 
+            trimestre=trimestre_selected
+        ).exists()
 
-    # Calculer les rangs avant l'annotation des élèves
-    attribuer_rang_matiere(matiere_selected, trimestre_selected)
+    # Calculer les rangs seulement si une matière est sélectionnée
+    if matiere_selected:
+        attribuer_rang_matiere(matiere_selected, trimestre_selected)
 
-    # Subquery pour obtenir les notes
-    notes_subquery = Note.objects.filter(
-        matiere=matiere_selected,
-        trimestre=trimestre_selected,
-        eleve_id=OuterRef('pk')
-    ).values('id', 'evaluation_classe', 'devoir', 'composition', 'moyenne_matiere', 'rang_matiere')[:1]
+    # Préparer les données des élèves avec leurs notes
+    if matiere_selected:
+        notes_subquery = Note.objects.filter(
+            matiere=matiere_selected,
+            trimestre=trimestre_selected,
+            eleve_id=OuterRef('pk')
+        ).values('id', 'evaluation_classe', 'devoir', 'composition', 'moyenne_matiere', 'rang_matiere')[:1]
 
-    # Annotation des élèves avec leurs notes
-    eleves = eleves.annotate(
-        note_id=Subquery(notes_subquery.values('id')),
-        evaluation_classe=Coalesce(Subquery(notes_subquery.values('evaluation_classe')), Cast(0, output_field=DecimalField())),
-        devoir=Coalesce(Subquery(notes_subquery.values('devoir')), Cast(0, output_field=DecimalField())),
-        composition=Coalesce(Subquery(notes_subquery.values('composition')), Cast(0, output_field=DecimalField())),
-        moyenne_matiere=Coalesce(Subquery(notes_subquery.values('moyenne_matiere')), Cast(0, output_field=DecimalField())),
-        rang_matiere=Coalesce(Subquery(notes_subquery.values('rang_matiere')), Cast(0, output_field=IntegerField()))
-    )
-    notes = Note.objects.filter(trimestre=trimestre_selected, matiere=matiere_selected)
+        eleves = eleves.annotate(
+            note_id=Subquery(notes_subquery.values('id')),
+            evaluation_classe=Coalesce(Subquery(notes_subquery.values('evaluation_classe')), Cast(0, output_field=DecimalField())),
+            devoir=Coalesce(Subquery(notes_subquery.values('devoir')), Cast(0, output_field=DecimalField())),
+            composition=Coalesce(Subquery(notes_subquery.values('composition')), Cast(0, output_field=DecimalField())),
+            moyenne_matiere=Coalesce(Subquery(notes_subquery.values('moyenne_matiere')), Cast(0, output_field=DecimalField())),
+            rang_matiere=Coalesce(Subquery(notes_subquery.values('rang_matiere')), Cast(0, output_field=IntegerField()))
+        )
+        notes = Note.objects.filter(trimestre=trimestre_selected, matiere=matiere_selected)
+    else:
+        notes = Note.objects.none()
 
-    return render(request, 'hod_template/view_note.html', {
+    context = {
         'classe': classe,
         'eleves': eleves,
         'matieres': matieres,
@@ -1893,7 +2386,10 @@ def view_note(request, classe_id):
         'trimestres': trimestres,
         'trimestre_selected': trimestre_selected,
         'notes': notes,
-    })
+    }
+    
+    return render(request, 'hod_template/view_note.html', context)
+
 
 def edit_note(request, note_id):
     note = get_object_or_404(Note, pk=note_id)
@@ -1903,20 +2399,47 @@ def edit_note(request, note_id):
         note.evaluation_classe = request.POST.get('evaluation_classe')
         note.devoir = request.POST.get('devoir')
         note.composition = request.POST.get('composition')
-        note.calculer_moyenne_matiere()  # Assurez-vous que cette méthode existe
+        # note.calculer_moyenne_matiere()  # Assurez-vous que cette méthode existe
         note.save()
         
         # Calculer la moyenne de la matière
-        note.calculer_moyenne_matiere()
+        # note.calculer_moyenne_matiere()
 
         # Attribuer le rang dans la matière
-        note.attribuer_rang_matiere()
+        # note.attribuer_rang_matiere()
         
 
         messages.success(request, "La note a été mise à jour avec succès.")
         return redirect('view_note', classe_id=classe_id)  # Redirection avec classe_id
     
     return redirect('view_note', classe_id=classe_id)  # Redirection avec classe_id
+
+
+
+def edit_exam_note(request, note_id):
+    note = get_object_or_404(ExamenNote, pk=note_id)
+    classe_id = note.eleve.classe_id.id  # Obtenir le classe_id depuis l'élève lié à la note
+
+    if request.method == 'POST':
+        note.evaluation_classe = request.POST.get('evaluation_classe')
+        note.devoir = request.POST.get('devoir')
+        note.composition = request.POST.get('composition')
+        # note.calculer_moyenne_matiere()  # Assurez-vous que cette méthode existe
+        note.save()
+        
+        # Calculer la moyenne de la matière
+        # note.calculer_moyenne_matiere()
+
+        # Attribuer le rang dans la matière
+        # note.attribuer_rang_matiere()
+        
+
+        messages.success(request, "La note a été mise à jour avec succès.")
+        return redirect('view_note', classe_id=classe_id)  # Redirection avec classe_id
+    
+    return redirect('view_note', classe_id=classe_id)  # Redirection avec classe_id
+
+
 
 def create_note(request, eleve_id):
     eleve = get_object_or_404(Students, pk=eleve_id)
@@ -1948,11 +2471,11 @@ def create_note(request, eleve_id):
             composition=composition
         )
         # Calculer la moyenne de la matière
-        note.calculer_moyenne_matiere()
+        # note.calculer_moyenne_matiere()
 
         # Attribuer le rang dans la matière
-        note.attribuer_rang_matiere()
-        remplir_rang_matiere()
+        # note.attribuer_rang_matiere()
+        # remplir_rang_matiere()
 
 
         messages.success(request, "La note a été ajoutée avec succès.")
@@ -2173,87 +2696,183 @@ def view_classe_results(request, classe_id):
 
 
 def view_studen_results(request, trimestre_id, eleve_id):
+    # ===============================
+    # 1️⃣ Chargement des objets de base
+    # ===============================
     eleve = get_object_or_404(Students, pk=eleve_id)
     trimestre = get_object_or_404(Periode, pk=trimestre_id)
     classe = eleve.classe_id
-    annee_scolaire = SessionYearModel.get_current_session()
-    notes = Note.objects.filter(eleve=eleve, trimestre=trimestre).order_by('numero_matiere') 
+    
+    # Utiliser l'année scolaire du trimestre plutôt que la session courante
+    annee_scolaire = trimestre.annee_scolaire if hasattr(trimestre, 'annee_scolaire') else SessionYearModel.get_current_session()
 
-    # Calculate required values
+    # ===============================
+    # 2️⃣ Effectif de la classe (lecture simple)
+    # ===============================
+    effectif_classe = Students.objects.filter(classe_id=classe).count()
+
+    # ===============================
+    # 3️⃣ Notes avec toutes les relations nécessaires
+    # ===============================
+    notes = (
+        Note.objects
+        .filter(eleve=eleve, trimestre=trimestre)
+        .select_related(
+            'matiere',
+            'matiere__categorie',
+            'matiere__professeur_id',
+            'matiere__professeur_id__admin'
+        )
+        .order_by('numero_matiere')
+        .only(
+            'evaluation_classe', 'devoir', 'composition',
+            'coefficient', 'matiere__matiere_name',
+            'matiere__categorie__nom',
+            'matiere__professeur_id__admin__first_name',
+            'matiere__professeur_id__admin__last_name'
+        )
+    )
+
+    # ===============================
+    # 4️⃣ Rangs par matière (déjà calculés)
+    # ===============================
+    rangs_matiere = {
+        (rm.matiere_id, rm.eleve_id): rm.rang
+        for rm in RangMatiere.objects.filter(
+            eleve=eleve,
+            periode=trimestre
+        ).only('matiere_id', 'eleve_id', 'rang')
+    }
+
+    # Ajouter les rangs aux notes
     for note in notes:
-        # Calculez la moyenne_note pour chaque note
+        note.rang_matiere = rangs_matiere.get((note.matiere_id, eleve.id))
+        
+        # Calculs en lecture seule (sans sauvegarde)
         note.moyenne_note = (((note.evaluation_classe + note.devoir)/2) + note.composition) / 2
         note.moyenne_ponderee = note.moyenne_note * note.coefficient
-        
-         # Mettre à jour le rang_matiere à partir de la table RangMatiere
-        rang_matiere_obj = RangMatiere.objects.filter(
-            eleve=eleve,
-            matiere=note.matiere,
-            periode=trimestre
-        ).first()
 
-        if rang_matiere_obj:
-            note.rang_matiere = rang_matiere_obj.rang
-            note.save()
-
+    # ===============================
+    # 5️⃣ Totaux (calcul en mémoire)
+    # ===============================
     total_coefficients = sum(note.coefficient for note in notes)
     total_pondered = sum(note.moyenne_ponderee for note in notes)
+
+    # ===============================
+    # 6️⃣ Moyennes par catégorie (déjà pré-calculées)
+    # ===============================
+    moyennes_par_categorie_qs = (
+        MoyenneCategorie.objects
+        .filter(eleve=eleve, periode=trimestre)
+        .select_related('categorie')
+        .only('categorie__nom', 'moyenne')
+    )
     
-    moyennes_par_categorie = {}
-    for note in notes:
-        categorie = note.matiere.categorie.nom
-        if categorie not in moyennes_par_categorie:
-            moyennes_par_categorie[categorie] = note.calculer_moyenne_categorie()
-    
-    moyennes_classe = Moyenne.objects.filter(eleve__classe_id=classe, periode=trimestre)
-    moyenne_max = moyennes_classe.aggregate(Max('moyenne'))['moyenne__max']
-    moyenne_min = moyennes_classe.aggregate(Min('moyenne'))['moyenne__min']
-    moyenne_generale = moyennes_classe.aggregate(Avg('moyenne'))['moyenne__avg']
-    
-    moyenne_trimestre_obj = Moyenne.objects.get(eleve=eleve, periode=trimestre)
+    moyennes_par_categorie = {
+        mc.categorie.nom: mc.moyenne
+        for mc in moyennes_par_categorie_qs
+    }
+
+    # ===============================
+    # 7️⃣ Statistiques de la classe (OPTION 1 – rapide)
+    # ===============================
+    stats_classe = (
+        StatsClasseTrimestre.objects
+        .filter(classe=classe, trimestre=trimestre)
+        .only('moyenne_max', 'moyenne_min', 'moyenne_generale')
+        .first()
+    )
+
+    moyenne_max = stats_classe.moyenne_max if stats_classe else None
+    moyenne_min = stats_classe.moyenne_min if stats_classe else None
+    moyenne_generale = stats_classe.moyenne_generale if stats_classe else None
+
+    # ===============================
+    # 8️⃣ Moyenne trimestrielle + rang
+    # ===============================
+    moyenne_trimestre_obj = (
+        Moyenne.objects
+        .filter(eleve=eleve, periode=trimestre)
+        .only('moyenne', 'rang')
+        .first()
+    )
+
     moyenne_trimestre = moyenne_trimestre_obj.moyenne if moyenne_trimestre_obj else None
     rang_trimestre = moyenne_trimestre_obj.rang if moyenne_trimestre_obj else None
 
-    remplir_rang_matiere()
-    
-    # Check if the 'Imprimer Le bulletin' button was pressed
+    # ===============================
+    # 9️⃣ Moyenne annuelle (si disponible)
+    # ===============================
+    moyenne_annuelle = (
+        MoyenneAnnuelle.objects
+        .filter(eleve=eleve, annee_scolaire=annee_scolaire)
+        .only('moyenne', 'rang')
+        .first()
+    )
+
+    # ===============================
+    # 🔟 Gestion de l'impression PDF
+    # ===============================
     if 'imprimer' in request.GET:
         response = HttpResponse(content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="Bulletin_{eleve.admin.last_name}_{eleve.admin.first_name}.pdf"'
 
-        # Create PDF document
         doc = SimpleDocTemplate(response, pagesize=A4)
         elements = []
         styles = getSampleStyleSheet()
 
-        # Add title and student info
+        # Titre et informations
         elements.append(Paragraph(f"Bulletin de {eleve.admin.first_name} {eleve.admin.last_name}", styles['Title']))
         elements.append(Paragraph(f"Classe : {classe.classe_name} | Trimestre : {trimestre.periode_name}", styles['Normal']))
         elements.append(Paragraph(f"Moyenne : {moyenne_trimestre} | Rang : {rang_trimestre}", styles['Normal']))
-        elements.append(Paragraph(f"Moyenne la plus élevée : {moyenne_max} | Moyenne la plus faible : {moyenne_min}", styles['Normal']))
-        elements.append(Paragraph(f"Moyenne générale de la classe : {moyenne_generale}", styles['Normal']))
+        
+        if moyenne_max is not None:
+            elements.append(Paragraph(f"Moyenne la plus élevée : {moyenne_max} | Moyenne la plus faible : {moyenne_min}", styles['Normal']))
+        
+        if moyenne_generale is not None:
+            elements.append(Paragraph(f"Moyenne générale de la classe : {moyenne_generale}", styles['Normal']))
 
-        # Add table of notes
+        # Tableau des notes
         data = [
-            ['Matière', 'Évaluation classe', 'Devoir', 'Composition', 'Moyenne Note', 'Coefficient', 'Moyenne Pondérée', 'Rang', 'Observation', 'Prof chargé']
+            ['Matière', 'Éval.', 'Devoir', 'Comp.', 'Moy.', 'Coef.', 'Moy. Pond.', 'Rang', 'Observation', 'Professeur']
         ]
+        
         for note in notes:
+            moyenne_note = note.moyenne_note
+            if moyenne_note <= 5:
+                observation = 'FAIBLE'
+            elif moyenne_note < 9:
+                observation = 'INSUFFISANT'
+            elif moyenne_note < 12:
+                observation = 'PASSABLE'
+            elif moyenne_note < 14:
+                observation = 'ASSEZ BIEN'
+            elif moyenne_note < 16:
+                observation = 'BIEN'
+            elif moyenne_note < 18:
+                observation = 'TRÈS BIEN'
+            else:
+                observation = 'EXCELLENT'
+            
             data.append([
                 note.matiere.matiere_name,
                 note.evaluation_classe,
                 note.devoir,
                 note.composition,
-                round(note.moyenne_note, 2),
+                round(moyenne_note, 2),
                 note.coefficient,
                 round(note.moyenne_ponderee, 2),
-                note.rang_matiere,
-                'FAIBLE' if note.moyenne_note <= 5 else 'INSUFFISANT' if 5 < note.moyenne_note < 9 else 'PASSABLE' if 9 <= note.moyenne_note < 12 else 'ASSEZ BIEN' if 12 <= note.moyenne_note < 14 else 'BIEN' if 14 <= note.moyenne_note < 16 else 'TRÈS BIEN' if 16 <= note.moyenne_note < 18 else 'EXCELLENT',
-                note.matiere.professeur_id.admin.first_name,
+                note.rang_matiere or '',
+                observation,
+                f"{note.matiere.professeur_id.admin.first_name} {note.matiere.professeur_id.admin.last_name}",
             ])
 
-        # Add totals row
+        # Ligne des totaux
         data.append([
-            'Totaux :', '', '', '', '', total_coefficients, round(total_pondered, 2), '', '', ''
+            'Totaux :', '', '', '', '', 
+            round(total_coefficients, 2), 
+            round(total_pondered, 2), 
+            '', '', ''
         ])
 
         table = Table(data)
@@ -2262,35 +2881,1478 @@ def view_studen_results(request, trimestre_id, eleve_id):
             ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
             ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
             ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-            ('FONTSIZE', (0, 0), (-1, -1), 10),
+            ('FONTSIZE', (0, 0), (-1, -1), 9),
             ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
             ('BACKGROUND', (0, 1), (-1, -1), colors.beige),
             ('GRID', (0, 0), (-1, -1), 1, colors.black),
         ]))
         elements.append(table)
 
-        # Build PDF
         doc.build(elements)
         return response
 
-    return render(request, 'hod_template/view_studen_results.html', {
+    # ===============================
+    # 📊 Préparation du contexte pour le template
+    # ===============================
+    context = {
         'classe': classe,
         'notes': notes,
         'eleve': eleve,
         'trimestre': trimestre,
-        'total_coefficients': total_coefficients,
-        'total_pondered': total_pondered,
+        'total_coefficients': round(total_coefficients, 2),
+        'total_pondered': round(total_pondered, 2),
         'moyenne_trimestre': moyenne_trimestre,
         'rang_trimestre': rang_trimestre,
         'moyenne_generale': moyenne_generale,
         'moyenne_min': moyenne_min,
         'moyenne_max': moyenne_max,
         'moyennes_par_categorie': moyennes_par_categorie,
+        'moyenne_annuelle': moyenne_annuelle.moyenne if moyenne_annuelle else None,
+        'rang_annuel': moyenne_annuelle.rang if moyenne_annuelle else None,
+        'effectif_classe': effectif_classe,
+    }
+
+    return render(request, 'hod_template/view_studen_results.html', context)
+
+
+
+from django.db.models import F, ExpressionWrapper, DecimalField
+from django.db.models import F, ExpressionWrapper, DecimalField
+
+from django.db.models import Sum, F, Window
+from django.db.models.functions import Coalesce
+
+from django.db.models import Sum, F, ExpressionWrapper, DecimalField
+from django.db.models.functions import Coalesce, NullIf
+
+def precompute_moyennes_categorie(trimestre, classe):
+    # 1. Calcul des agrégats par élève et par catégorie
+    # On groupe par élève et par le champ 'categorie' de la 'matiere'
+    aggregates = (
+        Note.objects
+        .filter(trimestre=trimestre, eleve__classe_id=classe)
+        .values('eleve_id', 'matiere__categorie_id')
+        .annotate(
+            total_points=Sum(F('moyenne_matiere') * F('coefficient')),
+            total_coefs=Sum(F('coefficient')),
+            moyenne_calculee=ExpressionWrapper(
+                (F('total_points') * 1.0) / NullIf(F('total_coefs'), 0),
+                output_field=DecimalField(max_digits=5, decimal_places=2)
+            )
+        )
+    )
+
+    # 2. Préparation des objets MoyenneCategorie
+    moyennes_a_creer = [
+        MoyenneCategorie(
+            eleve_id=row['eleve_id'],
+            categorie_id=row['matiere__categorie_id'],
+            periode=trimestre,
+            moyenne=row['moyenne_calculee'] or 0
+        )
+        for row in aggregates
+    ]
+
+    # 3. Nettoyage et insertion massive (Atomic pour SQLite)
+    from django.db import transaction
+    with transaction.atomic():
+        MoyenneCategorie.objects.filter(
+            periode=trimestre, 
+            eleve__classe_id=classe
+        ).delete()
+        MoyenneCategorie.objects.bulk_create(moyennes_a_creer)
+        
+def precompute_rangs_categorie(trimestre, classe):
+    from django.db import transaction
+    
+    # On récupère tout pour trier par catégorie puis par note
+    moyennes = list(MoyenneCategorie.objects.filter(
+        periode=trimestre, 
+        eleve__classe_id=classe
+    ).order_by('categorie_id', '-moyenne'))
+
+    if not moyennes:
+        return
+
+    current_cat = None
+    rank = 0
+    for i, m in enumerate(moyennes):
+        if m.categorie_id != current_cat:
+            current_cat = m.categorie_id
+            rank = 0
+        
+        if rank > 0 and m.moyenne == moyennes[i-1].moyenne and m.categorie_id == moyennes[i-1].categorie_id:
+            m.rang = moyennes[i-1].rang
+        else:
+            m.rang = rank + 1
+        rank += 1
+
+    with transaction.atomic():
+        MoyenneCategorie.objects.bulk_update(moyennes, ['rang'])
+
+from django.db.models import F, ExpressionWrapper, DecimalField, Value
+from django.db.models.functions import Coalesce
+
+def precompute_notes_trimestre(trimestre, classe):
+    # En utilisant 2.0 au lieu de 2, on force la division décimale
+    calcul_moyenne = (
+        ((Coalesce(F('evaluation_classe'), 0.0) + Coalesce(F('devoir'), 0.0)) / 2.0) 
+        + Coalesce(F('composition'), 0.0)
+    ) / 2.0
+
+    Note.objects.filter(
+        trimestre=trimestre,
+        eleve__classe_id=classe
+    ).update(
+        moyenne_matiere=ExpressionWrapper(
+            calcul_moyenne, 
+            output_field=DecimalField(max_digits=5, decimal_places=2)
+        ),
+        note_ponderee=ExpressionWrapper(
+            F('coefficient') * calcul_moyenne,
+            output_field=DecimalField(max_digits=6, decimal_places=2)
+        )
+    )
+
+
+from django.db.models import Sum, F, DecimalField, ExpressionWrapper
+from django.db.models.functions import NullIf
+
+from django.db.models import Sum, F, ExpressionWrapper, DecimalField
+from django.db.models.functions import NullIf, Coalesce
+
+def precompute_moyennes_eleves(trimestre, classe):
+    aggregates = (
+        Note.objects
+        .filter(
+            trimestre=trimestre,
+            eleve__classe_id=classe
+        )
+        .values('eleve')
+        .annotate(
+            # Coalesce transforme le None en 0 si aucune note n'est trouvée
+            t_notes=Coalesce(Sum('note_ponderee'), 0, output_field=DecimalField()),
+            t_coef=Coalesce(Sum('coefficient'), 0, output_field=DecimalField()),
+            calc_moyenne=ExpressionWrapper(
+                F('t_notes') / NullIf(F('t_coef'), 0),
+                output_field=DecimalField(max_digits=5, decimal_places=2)
+            )
+        )
+    )
+
+    moyennes = [
+        Moyenne(
+            eleve_id=row['eleve'],
+            periode=trimestre,
+            moyenne=row['calc_moyenne'] or 0  # Gère le cas où calc_moyenne est None
+        )
+        for row in aggregates
+    ]
+
+    # Utilisation d'une transaction atomique pour garantir l'intégrité
+    from django.db import transaction
+    with transaction.atomic():
+        Moyenne.objects.filter(periode=trimestre, eleve__classe_id=classe).delete()
+        Moyenne.objects.bulk_create(moyennes, batch_size=500)
+
+
+from django.db.models import Window, F
+from django.db.models.functions import Rank
+from django.db.models import Count, Max, Min, Avg, Sum, F, Func, Value
+from django.db.models.functions import Coalesce
+
+def precompute_rangs_matiere(trimestre, classe):
+    """
+    Version optimisée et compatible SQLite pour calculer les rangs par matière
+    """
+    # Récupérer toutes les notes pour ce trimestre et classe
+    # Utiliser explicitement l'ID si 'classe' est un objet
+    classe_id = classe.id if hasattr(classe, 'id') else classe
+
+    notes_queryset = Note.objects.filter(
+        trimestre=trimestre,
+        eleve__classe_id=classe_id  # <--- Correction ici
+    ).select_related('eleve', 'matiere')
+
+    # DEBUG: Vérifier si on récupère bien des notes
+    print(f"=== DEBUG RANGS MATIERE: {notes_queryset.count()} notes trouvées pour la classe {classe_id}")
+    
+    if not notes_queryset.exists():
+        return 0
+    
+    # Créer un dictionnaire pour organiser par matière
+    notes_par_matiere = {}
+    for note in notes_queryset:
+        matiere_id = note.matiere_id
+        if matiere_id not in notes_par_matiere:
+            notes_par_matiere[matiere_id] = []
+        notes_par_matiere[matiere_id].append(note)
+    
+    # Calculer les rangs pour chaque matière
+    notes_a_mettre_a_jour = []
+    
+    for matiere_id, notes_list in notes_par_matiere.items():
+        # Trier par moyenne décroissante
+        notes_list.sort(key=lambda x: x.moyenne_matiere or Decimal('0'), reverse=True)
+        
+        # Attribuer les rangs (gérer les ex-aequo)
+        current_rank = 1
+        previous_note = None
+        skip_counter = 0
+        
+        for i, note in enumerate(notes_list):
+            current_note = note.moyenne_matiere
+            
+            if previous_note is not None and current_note == previous_note:
+                # Ex-aequo : même rang
+                note.rang_matiere = current_rank
+                skip_counter += 1
+            else:
+                # Nouveau rang
+                current_rank += skip_counter
+                note.rang_matiere = current_rank
+                skip_counter = 1
+                previous_note = current_note
+            
+            notes_a_mettre_a_jour.append(note)
+    
+    # Mise à jour en masse
+    if notes_a_mettre_a_jour:
+        Note.objects.bulk_update(notes_a_mettre_a_jour, ['rang_matiere'])
+    
+    return len(notes_a_mettre_a_jour)
+
+
+def precompute_rang_trimestriel(trimestre, classe):
+    """
+    Version optimisée pour calculer les rangs généraux
+    """
+    # Récupérer toutes les moyennes
+    moyennes_queryset = Moyenne.objects.filter(
+        periode=trimestre,
+        eleve__classe_id=classe
+    ).select_related('eleve')
+    
+    # Convertir en liste pour trier en Python
+    moyennes_list = list(moyennes_queryset)
+    
+    # Trier par moyenne décroissante
+    moyennes_list.sort(key=lambda x: x.moyenne or Decimal('0'), reverse=True)
+    
+    # Attribuer les rangs (gérer les ex-aequo)
+    moyennes_a_mettre_a_jour = []
+    current_rank = 1
+    previous_moyenne = None
+    skip_counter = 0
+    
+    for i, moyenne in enumerate(moyennes_list):
+        current_moyenne = moyenne.moyenne
+        
+        if previous_moyenne is not None and current_moyenne == previous_moyenne:
+            # Ex-aequo : même rang
+            moyenne.rang = current_rank
+            skip_counter += 1
+        else:
+            # Nouveau rang
+            current_rank += skip_counter
+            moyenne.rang = current_rank
+            skip_counter = 1
+            previous_moyenne = current_moyenne
+        
+        moyennes_a_mettre_a_jour.append(moyenne)
+    
+    # Mise à jour en masse
+    if moyennes_a_mettre_a_jour:
+        Moyenne.objects.bulk_update(moyennes_a_mettre_a_jour, ['rang'])
+    
+    return len(moyennes_a_mettre_a_jour)
+
+
+def precompute_rangs(trimestre, classe):
+    """
+    Calcule tous les rangs (matières et général)
+    """
+    start = time.time()
+    
+    # 1. Calculer les rangs par matière
+    nb_notes = precompute_rangs_matiere(trimestre, classe)
+    
+    # 2. Calculer les rangs généraux
+    nb_moyennes = precompute_rang_trimestriel(trimestre, classe)
+    
+    elapsed = time.time() - start
+    
+    return {
+        'nb_notes': nb_notes,
+        'nb_moyennes': nb_moyennes,
+        'temps': elapsed
+    }
+
+
+from django.db.models import Max, Min, Avg
+
+def precompute_stats_classe(trimestre, classe):
+    # On filtre les moyennes par la période ET par la classe de l'élève
+    # Notez le double underscore 'eleve__classe_id' pour atteindre le champ dans le modèle Students
+    stats = (
+        Moyenne.objects
+        .filter(
+            periode=trimestre, 
+            eleve__classe_id=classe.id  # Utilisation de l'ID pour éviter les erreurs d'instance
+        )
+        .aggregate(
+            m_max=Max('moyenne'),
+            m_min=Min('moyenne'),
+            m_gen=Avg('moyenne')
+        )
+    )
+
+    # Sécurité : Si stats['m_max'] est None (pas de moyennes trouvées), on met 0
+    StatsClasseTrimestre.objects.update_or_create(
+        classe=classe,
+        trimestre=trimestre,
+        defaults={
+            'moyenne_max': stats['m_max'] or 0,
+            'moyenne_min': stats['m_min'] or 0,
+            'moyenne_generale': stats['m_gen'] or 0,
+        }
+    )
+
+def precompute_moyennes_annuelles1(annee_scolaire, classe):
+    # 1. On détermine si on traite une classe à trimestres ou à semestres
+    # On regarde juste la première période liée à cette année pour cette classe
+    premiere_note = Moyenne.objects.filter(
+        periode__annee_scolaire_id=annee_scolaire,
+        eleve__classe_id=classe
+    ).first()
+
+    if not premiere_note:
+        return
+
+    # On vérifie si le nom contient "Trimestre" ou "Semestre"
+    is_trimestre = "Trimestre" in premiere_note.periode.periode_name
+    nb_periodes_theorique = 3 if is_trimestre else 2
+
+    # 2. Calcul
+    aggregates = (
+        Moyenne.objects
+        .filter(
+            periode__annee_scolaire_id=annee_scolaire, 
+            eleve__classe_id=classe
+        )
+        .values('eleve_id')
+        .annotate(
+            total_points=Sum(F('moyenne')),
+            # On divise par le nombre théorique (3 ou 2) pour être juste 
+            # même si un trimestre est manquant en base de données
+            moyenne_an=ExpressionWrapper(
+                (Sum(F('moyenne')) * 1.0) / nb_periodes_theorique,
+                output_field=DecimalField(max_digits=5, decimal_places=2)
+            )
+        )
+    )
+    
+    # ... reste du code (bulk_create) identique ...
+
+def precompute_moyennes_annuelles(annee_scolaire_id, classe_id):
+    # 1. Calcul de la moyenne des moyennes trimestrielles/semestrielles
+    # On filtre en suivant la relation : Moyenne -> Periode -> annee_scolaire
+    aggregates = (
+        Moyenne.objects
+        .filter(
+            periode__annee_scolaire_id=annee_scolaire_id, 
+            eleve__classe_id=classe_id
+        )
+        .values('eleve_id')
+        .annotate(
+            moyenne_an=ExpressionWrapper(
+                Sum(F('moyenne')) / Count(F('id')),
+                output_field=DecimalField(max_digits=5, decimal_places=2)
+            )
+        )
+    )
+
+    # 2. Préparation des objets pour l'insertion
+    annuelles_a_creer = [
+        MoyenneAnnuelle(
+            eleve_id=row['eleve_id'],
+            annee_scolaire_id=annee_scolaire_id,
+            moyenne=row['moyenne_an'] or 0
+        )
+        for row in aggregates
+    ]
+
+    # 3. Sauvegarde sécurisée (Suppression des anciens calculs et création)
+    with transaction.atomic():
+        MoyenneAnnuelle.objects.filter(
+            annee_scolaire_id=annee_scolaire_id, 
+            eleve__classe_id=classe_id
+        ).delete()
+        MoyenneAnnuelle.objects.bulk_create(annuelles_a_creer)
+
+def precompute_rangs_annuels(annee_scolaire, classe):
+    # 1. Récupérer les moyennes annuelles triées
+    moyennes = list(MoyenneAnnuelle.objects.filter(
+        annee_scolaire_id=annee_scolaire,
+        eleve__classe_id=classe
+    ).order_by('-moyenne'))
+
+    if not moyennes:
+        return
+
+    # 2. Algorithme de calcul du rang (gère les ex-æquo)
+    for i, m in enumerate(moyennes):
+        if i > 0 and m.moyenne == moyennes[i-1].moyenne:
+            m.rang = moyennes[i-1].rang
+        else:
+            m.rang = i + 1
+
+    # 3. Sauvegarde massive
+    with transaction.atomic():
+        MoyenneAnnuelle.objects.bulk_update(moyennes, ['rang'])
+
+
+
+
+from django.db import transaction
+
+@transaction.atomic
+def cloturer_trimestre(trimestre, classe):
+
+    # 1️⃣ Moyennes matières + notes pondérées
+    precompute_notes_trimestre(trimestre, classe)
+
+    # 2️⃣ Rangs par matière
+    precompute_rangs_matiere(trimestre, classe)
+
+    # 3️⃣ Moyennes par catégorie
+    precompute_moyennes_categorie(trimestre, classe)
+    precompute_rangs_categorie(trimestre, classe)
+
+    # 4️⃣ Moyennes générales élèves
+    precompute_moyennes_eleves(trimestre, classe)
+
+    # 5️⃣ Rang trimestriel
+    precompute_rang_trimestriel(trimestre, classe)
+
+    # 6️⃣ Stats globales de la classe 
+    precompute_stats_classe(trimestre, classe)
+
+    # 2. Si c'est la fin de l'année pour ce cycle, on calcule le bilan annuel
+    if trimestre.est_cloture_annuelle:
+        precompute_moyennes_annuelles(trimestre.annee_scolaire_id, classe)
+        precompute_rangs_annuels(trimestre.annee_scolaire_id, classe)
+
+    # 7️⃣ Verrouillage
+    trimestre.is_complete = True
+    trimestre.save()
+
+
+
+
+
+from django.contrib import messages
+from django.shortcuts import redirect
+from django.http import JsonResponse
+import time
+
+# def precompute_notes_trimestre(trimestre, classe):
+#     """Optimisé : Calcule les moyennes par matière pour tous les élèves"""
+#     notes = Note.objects.filter(
+#         trimestre=trimestre,
+#         eleve__classe_id=classe
+#     ).select_related('eleve', 'matiere')
+    
+#     notes_a_mettre_a_jour = []
+    
+#     for note in notes:
+#         # Calcul de la moyenne
+#         evaluation_classe = note.evaluation_classe or Decimal('0')
+#         devoir = note.devoir or Decimal('0')
+#         composition = note.composition or Decimal('0')
+        
+#         moyenne_note = (((evaluation_classe + devoir) / 2) + composition) / 2
+#         note.moyenne_matiere = moyenne_note
+#         notes_a_mettre_a_jour.append(note)
+    
+#     # Mise à jour en masse
+#     Note.objects.bulk_update(notes_a_mettre_a_jour, ['moyenne_matiere'])
+
+def precompute_notes_view(request):
+    if request.method == 'POST':
+        try:
+            trimestre_id = request.POST.get('trimestre_id')
+            classe_id = request.POST.get('classe_id')
+            
+            trimestre = Periode.objects.get(pk=trimestre_id)
+            classe = Classes.objects.get(pk=classe_id)
+            
+            if trimestre.is_complete:
+                messages.error(request, "Ce trimestre est déjà clôturé !")
+                return redirect('view_note', classe_id=classe_id)
+            
+            start_time = time.time()
+            precompute_notes_trimestre(trimestre, classe)
+            elapsed_time = time.time() - start_time
+            
+            messages.success(
+                request, 
+                f"Moyennes des notes recalculées avec succès ! "
+                f"({elapsed_time:.2f} secondes)"
+            )
+            
+        except Exception as e:
+            messages.error(request, f"Erreur : {str(e)}")
+        
+        return redirect('view_note', classe_id=classe_id)
+    
+    return redirect('home')
+
+def precompute_moyennes_view(request):
+    if request.method == 'POST':
+        try:
+            trimestre_id = request.POST.get('trimestre_id')
+            classe_id = request.POST.get('classe_id')
+            
+            trimestre = Periode.objects.get(pk=trimestre_id)
+            classe = Classes.objects.get(pk=classe_id)
+            
+            if trimestre.is_complete:
+                messages.error(request, "Ce trimestre est déjà clôturé !")
+                return redirect('view_note', classe_id=classe_id)
+            
+            start_time = time.time()
+            precompute_moyennes_eleves(trimestre, classe)
+            elapsed_time = time.time() - start_time
+            
+            messages.success(
+                request, 
+                f"Moyennes trimestrielles calculées avec succès ! "
+                f"({elapsed_time:.2f} secondes)"
+            )
+            
+        except Exception as e:
+            messages.error(request, f"Erreur : {str(e)}")
+        
+        return redirect('view_note', classe_id=classe_id)
+    
+    return redirect('home')
+
+def precompute_rangs_view(request):
+    if request.method == 'POST':
+        try:
+            trimestre_id = request.POST.get('trimestre_id')
+            classe_id = request.POST.get('classe_id')
+            
+            trimestre = Periode.objects.get(pk=trimestre_id)
+            classe = Classes.objects.get(pk=classe_id)
+            
+            if trimestre.is_complete:
+                messages.error(request, "Ce trimestre est déjà clôturé !")
+                return redirect('view_note', classe_id=classe_id)
+            
+            start_time = time.time()
+            precompute_rangs(trimestre, classe)
+            elapsed_time = time.time() - start_time
+            
+            messages.success(
+                request, 
+                f"Tous les rangs calculés avec succès ! "
+                f"({elapsed_time:.2f} secondes)"
+            )
+            
+        except Exception as e:
+            messages.error(request, f"Erreur : {str(e)}")
+        
+        return redirect('view_note', classe_id=classe_id)
+    
+    return redirect('home')
+
+from django.utils import timezone
+import time
+
+
+def cloturer_trimestre_view(request):
+    """Clôturer un trimestre"""
+    print("=" * 50)
+    print("CLOTURER_TRIMESTRE_VIEW APPELÉE !")
+    print(f"Méthode: {request.method}")
+    print("=" * 50)
+    
+    if request.method == 'POST':
+        try:
+            trimestre_id = request.POST.get('trimestre_id')
+            classe_id = request.POST.get('classe_id')
+            
+            print(f"=== DEBUG: trimestre_id récupéré: {trimestre_id}")
+            print(f"=== DEBUG: classe_id récupéré: {classe_id}")
+            
+            if not trimestre_id:
+                messages.error(request, "ID du trimestre manquant!")
+                return redirect('home')
+                
+            if not classe_id:
+                messages.error(request, "ID de la classe manquant!")
+                return redirect('home')
+            
+            trimestre = get_object_or_404(Periode, pk=trimestre_id)
+            classe = get_object_or_404(Classes, pk=classe_id)
+            
+            if trimestre.is_complete:
+                messages.error(request, "Ce trimestre est déjà clôturé !")
+                return redirect('view_note', classe_id=classe_id)
+            
+            print(f"=== DEBUG: Début clôture pour {classe.classe_name} - {trimestre.periode_name} ===")
+            
+            total_start_time = time.time()
+            
+            # 1. Vérifier s'il y a des notes
+            nb_notes = Note.objects.filter(
+                trimestre=trimestre,
+                eleve__classe_id=classe
+            ).count()
+            
+            print(f"=== DEBUG: Nombre de notes à traiter: {nb_notes} ===")
+            
+            if nb_notes == 0:
+                messages.error(request, "Aucune note à calculer !")
+                return redirect('view_note', classe_id=classe_id)
+            
+            # 2. Calculer les moyennes par matière
+            print("=== DEBUG: Étape 1 - Calcul des moyennes par matière ===")
+            try:
+                start = time.time()
+                precompute_notes_trimestre(trimestre, classe)
+                print(f"=== DEBUG: Étape 1 terminée en {time.time() - start:.2f}s ===")
+            except Exception as e:
+                print(f"=== DEBUG: Erreur étape 1: {e} ===")
+                raise
+            
+            # 3. Calculer les moyennes trimestrielles
+            print("=== DEBUG: Étape 2 - Calcul des moyennes trimestrielles ===")
+            try:
+                start = time.time()
+                result_moyennes = precompute_moyennes_eleves(trimestre, classe)
+                print(f"=== DEBUG: Étape 2 terminée en {time.time() - start:.2f}s ===")
+            except Exception as e:
+                print(f"=== DEBUG: Erreur étape 2: {e} ===")
+                raise
+            
+            # 4. Calculer les rangs
+            print("=== DEBUG: Étape 3 - Calcul des rangs ===")
+            try:
+                start = time.time()
+                result_rangs = precompute_rangs(trimestre, classe)
+                print(f"=== DEBUG: Étape 3 terminée en {time.time() - start:.2f}s ===")
+            except Exception as e:
+                print(f"=== DEBUG: Erreur étape 3: {e} ===")
+                print("=== DEBUG: Continuation sans rangs ===")
+
+            # 4. Calculer les rangs et Moyennes par catégorie
+            print("=== DEBUG: Étape CATEGORIE ===")
+            try:
+                start = time.time()
+                precompute_moyennes_categorie(trimestre, classe)
+                precompute_rangs_categorie(trimestre, classe)
+                print(f"=== DEBUG: Étape 4 terminée en {time.time() - start:.2f}s ===")
+            except Exception as e:
+                print(f"=== DEBUG: Erreur étape 4: {e} ===")
+                print("=== DEBUG: Continuation sans precompute ===")
+
+            # 5. Calculer les rangs et Moyennes générales élèves
+            print("=== DEBUG: Étape MOYENNE TRIMESTRIELLES ===")
+            try:
+                start = time.time()
+                precompute_moyennes_eleves(trimestre, classe)
+                precompute_rang_trimestriel(trimestre, classe)
+                print(f"=== DEBUG: Étape 5 terminée en {time.time() - start:.2f}s ===")
+            except Exception as e:
+                print(f"=== DEBUG: Erreur étape 5: {e} ===")
+                print("=== DEBUG: Continuation sans Moyennes et rangs trimestriel ===")
+            
+            # 6. Calculer les rangs et Moyennes générales élèves
+            print("=== DEBUG: Étape STATS GLOBALES ===")
+            try:
+                start = time.time()
+                precompute_stats_classe(trimestre, classe)
+                print(f"=== DEBUG: Étape 6 terminée en {time.time() - start:.2f}s ===")
+            except Exception as e:
+                print(f"=== DEBUG: Erreur étape 6: {e} ===")
+                print("=== DEBUG: Continuation sans STATS GLOBALES ===")
+            
+            # 7. bilan annuel
+            print("=== DEBUG: Étape bilan annuel ===")
+            try:
+                start = time.time()
+                if trimestre.est_cloture_annuelle:
+                    precompute_moyennes_annuelles(trimestre.annee_scolaire_id, classe)
+                    precompute_rangs_annuels(trimestre.annee_scolaire_id, classe)
+                print(f"=== DEBUG: Étape 7 terminée en {time.time() - start:.2f}s ===")
+            except Exception as e:
+                print(f"=== DEBUG: Erreur étape 7: {e} ===")
+                print("=== DEBUG: Continuation sans bilan annuel ===")
+            
+            # 5. Clôturer le trimestre
+            print("=== DEBUG: Étape 4 - Clôture du trimestre ===")
+            try:
+                trimestre.is_complete = True
+                trimestre.date_cloture = timezone.now()
+                trimestre.save()
+                print(f"=== DEBUG: Trimestre marqué comme clôturé ===")
+            except Exception as e:
+                print(f"=== DEBUG: Erreur étape 4: {e} ===")
+                raise
+            
+            total_time = time.time() - total_start_time
+            print(f"=== DEBUG: Clôture terminée en {total_time:.2f}s ===")
+            
+            messages.success(
+                request, 
+                f"✅ Trimestre clôturé avec succès !\n"
+                f"Temps total : {total_time:.2f} secondes\n"
+                f"Nombre de notes traitées : {nb_notes}\n"
+                f"Le trimestre {trimestre.periode_name} est maintenant verrouillé."
+            )
+            
+            # Journaliser l'action
+            log_action(
+                user=request.user,
+                action="CLÔTURE_TRIMESTRE",
+                details=f"Trimestre {trimestre.periode_name} clôturé pour la classe {classe.classe_name}"
+            )
+            
+        except Exception as e:
+            print(f"=== DEBUG: Erreur globale: {e} ===")
+            import traceback
+            traceback.print_exc()
+            
+            messages.error(
+                request, 
+                f"❌ Erreur lors de la clôture : {str(e)}\n"
+            )
+        
+        return redirect('view_note', classe_id=classe_id)
+    
+    messages.error(request, "Méthode non autorisée")
+    return redirect('home')
+
+
+
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib import messages
+from django.contrib.auth.decorators import login_required
+from django.db import transaction
+from django.utils import timezone
+import time
+
+
+@transaction.atomic
+def deverrouiller_trimestre_view(request):
+    """Déverrouiller un trimestre clôturé"""
+    if request.method == 'POST':
+        try:
+            trimestre_id = request.POST.get('trimestre_id')
+            classe_id = request.POST.get('classe_id')
+            
+            if not trimestre_id or not classe_id:
+                messages.error(request, "Données manquantes")
+                return redirect('view_note', classe_id=classe_id)
+            
+            trimestre = get_object_or_404(Periode, pk=trimestre_id)
+            classe = get_object_or_404(Classes, pk=classe_id)
+            
+            # Vérifier que le trimestre est bien clôturé
+            if not trimestre.is_complete:
+                messages.warning(request, "Ce trimestre n'est pas clôturé")
+                return redirect('view_note', classe_id=classe_id)
+            
+            # Vérifier les permissions en fonction du user_type
+            user = request.user
+            
+            # Seuls les HOD (Head of Department/Directeur) et superusers peuvent déverrouiller
+            if user.user_type != '1':  # HOD
+                if not user.is_superuser:
+                    messages.error(request, 
+                        f"Permission refusée. Seul un administrateur (HOD) peut déverrouiller un trimestre. "
+                        f"Votre rôle : {user.get_user_type_display()}"
+                    )
+                    return redirect('view_note', classe_id=classe_id)
+            
+            # Vérifier si l'utilisateur HOD a les droits sur cette classe spécifique
+            # Vous pouvez ajouter cette logique si vous avez une relation entre HOD et Classes
+            # Par exemple : si HOD est responsable de certaines classes
+            
+            # Déverrouiller le trimestre
+            trimestre.is_complete = False
+            trimestre.date_cloture = None
+            trimestre.save()
+            
+            # Journaliser l'action
+            log_action(
+                user=request.user,
+                action="DÉVERROUILLEMENT_TRIMESTRE",
+                details=f"Trimestre {trimestre.periode_name} déverrouillé pour la classe {classe.classe_name} par {user.get_full_name()}"
+            )
+            
+            messages.success(
+                request,
+                f"✅ Trimestre {trimestre.periode_name} déverrouillé avec succès !\n"
+                f"Les modifications sont à nouveau possibles."
+            )
+            
+        except Exception as e:
+            messages.error(request, f"❌ Erreur lors du déverrouillage : {str(e)}")
+        
+        return redirect('view_note', classe_id=classe_id)
+    
+    messages.error(request, "Méthode non autorisée")
+    return redirect('home')
+
+
+# Fonction utilitaire pour journaliser les actions
+def log_action(user, action, details=""):
+    """Journalise une action importante"""
+    print(f"[ACTION] {user.username} - {action} - {details}")
+
+
+@login_required
+def selection_classe_discipline(request):
+    classes = Classes.objects.all()
+    trimestres = Periode.objects.filter(
+        annee_scolaire=SessionYearModel.get_current_session()
+    )
+
+    return render(request, "hod_template/select_classe.html", {
+        "classes": classes,
+        "trimestres": trimestres
+    })
+
+
+from django.shortcuts import render, get_object_or_404, redirect
+from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from django.db import transaction
+from .models import Students, Classes, Periode, DisciplineTrimestre
+
+def discipline_par_classe(request):
+    classe_id = request.GET.get("classe_id")
+    trimestre_id = request.GET.get("trimestre_id")
+
+    classe = get_object_or_404(Classes, id=classe_id)
+    trimestre = get_object_or_404(Periode, id=trimestre_id)
+    annee = trimestre.annee_scolaire
+
+    eleves = Students.objects.filter(classe_id=classe)
+
+    if request.method == "POST":
+        for eleve in eleves:
+            DisciplineTrimestre.objects.update_or_create(
+                eleve=eleve,
+                trimestre=trimestre,
+                annee_scolaire=annee,
+                defaults={
+                    "tableau_honneur": request.POST.get(f"tableau_{eleve.id}") == "on",
+                    "felicitations": request.POST.get(f"felic_{eleve.id}") == "on",
+                    "encouragements": request.POST.get(f"encour_{eleve.id}") == "on",
+                    "absences": request.POST.get(f"abs_{eleve.id}") or 0,
+                    "retards": request.POST.get(f"ret_{eleve.id}") or 0,
+                    "avert_absences": request.POST.get(f"aver_abs_{eleve.id}") == "on",
+                    "avert_retards": request.POST.get(f"aver_ret_{eleve.id}") == "on",
+                    "avert_travail": request.POST.get(f"atrav_{eleve.id}") == "on",
+                    "avert_discipline": request.POST.get(f"adis_{eleve.id}") == "on",
+                    "blame_travail": request.POST.get(f"btrav_{eleve.id}") == "on",
+                    "blame_discipline": request.POST.get(f"bdis_{eleve.id}") == "on",
+                    "observation_conseil": request.POST.get(f"obs_{eleve.id}", "")
+                }
+            )
+
+        messages.success(request, "Discipline enregistrée avec succès")
+        return redirect(request.path + f"?classe_id={classe_id}&trimestre_id={trimestre_id}")
+
+    disciplines = {
+        d.eleve_id: d
+        for d in DisciplineTrimestre.objects.filter(
+            eleve__in=eleves,
+            trimestre=trimestre
+        )
+    }
+
+    return render(request, "hod_template/discipline_classe.html", {
+        "classe": classe,
+        "trimestre": trimestre,
+        "eleves": eleves,
+        "disciplines": disciplines
     })
 
 #======================================= PDF ===============================================================
+
+
+def generate_bulletin_pdf(request, trimestre_id, eleve_id):
+    # ===============================
+    # 1️⃣ Chargement des objets de base
+    # ===============================
+    eleve = get_object_or_404(Students, pk=eleve_id)
+    trimestre = get_object_or_404(Periode, pk=trimestre_id)
+    classe = eleve.classe_id
+    annee_scolaire = trimestre.annee_scolaire
+
+    # ===============================
+    # DÉFINITION DES RÈGLES D'AFFICHAGE
+    # ===============================
+    periode_courante = trimestre.periode_name
+    
+    # Définir quelles périodes afficher selon la période courante
+    periodes_a_afficher = []
+    afficher_moyenne_annuelle = False
+
+    # ================= TRIMESTRES =================
+    if 'Trimestre' in periode_courante:
+        if periode_courante == '1er Trimestre':
+            pass
+
+        elif periode_courante == '2ème Trimestre':
+            periodes_a_afficher = ['1er Trimestre']
+
+        elif periode_courante == '3ème Trimestre':
+            periodes_a_afficher = ['1er Trimestre', '2ème Trimestre']
+            afficher_moyenne_annuelle = True
+
+    # ================= SEMESTRES =================
+    elif 'Semestre' in periode_courante:
+        if periode_courante == '1er Semestre':
+            pass
+
+        elif periode_courante == '2ème Semestre':
+            periodes_a_afficher = ['1er Semestre']
+            afficher_moyenne_annuelle = True
+
+
+    # ===============================
+    # 2️⃣ Effectif de la classe (lecture simple)
+    # ===============================
+    effectif_classe = Students.objects.filter(classe_id=classe).count()
+
+    # ===============================
+    # 3️⃣ Notes (déjà calculées à la clôture)
+    # ===============================
+    notes = (
+        Note.objects
+        .filter(eleve=eleve, trimestre=trimestre)
+        .select_related(
+            'matiere',
+            'matiere__categorie',
+            'matiere__professeur_id',          # Changé ici
+            'matiere__professeur_id__admin'    # Changé ici
+        )
+        .order_by('numero_matiere')
+    )
+
+    # ===============================
+    # 4️⃣ Moyennes par période (lecture seule)
+    # ===============================
+    moyennes_periodes_qs = (
+        Moyenne.objects
+        .filter(
+            eleve=eleve,
+            periode__annee_scolaire=annee_scolaire
+        )
+        .select_related('periode')
+    )
+
+    moyennes_par_periode = {
+        m.periode.periode_name: {
+            "moyenne": m.moyenne,
+            "rang": m.rang,
+        }
+        for m in moyennes_periodes_qs.only(
+            "moyenne", "rang", "periode__periode_name"
+        )
+    }
+
+
+    # ===============================
+    # 5️⃣ Moyenne trimestrielle + rang
+    # ===============================
+    moyenne_trimestre_obj = (
+        Moyenne.objects
+        .filter(eleve=eleve, periode=trimestre)
+        .only('moyenne', 'rang')
+        .first()
+    )
+
+    moyenne_trimestre = moyenne_trimestre_obj.moyenne if moyenne_trimestre_obj else None
+    rang_trimestre = moyenne_trimestre_obj.rang if moyenne_trimestre_obj else None
+
+    # ===============================
+    # 6️⃣ Moyennes par catégorie (déjà pré-calculées)
+    # ===============================
+    moyennes_par_categorie = (
+        MoyenneCategorie.objects
+        .filter(eleve=eleve, periode=trimestre)
+        .select_related('categorie')
+    )
+
+    # ===============================
+    # 7️⃣ Statistiques de la classe (OPTION 1 – rapide)
+    # ===============================
+    stats_classe = (
+        StatsClasseTrimestre.objects
+        .filter(classe=classe, trimestre=trimestre)
+        .only('moyenne_max', 'moyenne_min', 'moyenne_generale')
+        .first()
+    )
+
+    discipline = DisciplineTrimestre.objects.filter(
+        eleve=eleve,
+        trimestre=trimestre,
+        annee_scolaire=annee_scolaire
+    ).first()
+
+
+    moyenne_max = stats_classe.moyenne_max if stats_classe else None
+    moyenne_min = stats_classe.moyenne_min if stats_classe else None
+    moyenne_generale = stats_classe.moyenne_generale if stats_classe else None
+
+
+    totaux = notes.aggregate(
+        total_coefficients=Sum('coefficient'),
+        total_pondered=Sum('note_ponderee')
+    )
+
+    # Utiliser .first() pour obtenir directement l'objet ou None s'il n'existe pas
+    moyenne_annuelle = MoyenneAnnuelle.objects.filter(
+        eleve=eleve, 
+        annee_scolaire=annee_scolaire
+    ).first()
+
+    if moyenne_annuelle:
+        print(f"Moyenne: {moyenne_annuelle.moyenne}, Rang: {moyenne_annuelle.rang}")
+
+
+    
+    # Créer un objet BytesIO pour stocker le PDF
+    buffer = BytesIO()
+    
+    # Créer un canvas PDF
+    c = canvas.Canvas(buffer, pagesize=letter)
+    c = my_temp(c)
+
+    c.setStrokeColorRGB(0.1,0.8,0.1)
+    c.setFillColorRGB(0,0,0)
+
+    
+    c.setFont("Helvetica-Bold", 18)
+    c.drawString(35, 8.1*inch, f"BULLETIN DE NOTES DU {trimestre.periode_name}")
+    
+    c.setFont("Helvetica-Bold", 13)
+    c.drawString(0, 7.8*inch, "Nom : " + eleve.admin.first_name) 
+    c.drawString(0, 7.5*inch, "Prénom : " + eleve.admin.last_name)
+    # c.drawString(0, 7.2*inch, "Sexe : " + eleve.gender)
+    # c.drawString(80, 7.2*inch, "Statut : " + eleve.statut)
+    # c.drawString(200, 7.2*inch, "N° Matricule : " + eleve.numero_matricule)
+    # c.drawString(0, 6.9*inch, "Date de Naissance: " + eleve.date_naissance.strftime('%d-%b-%Y'))
+    
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(4.8*inch, 9.0*inch, 'Année Scolaire: ' + f" {annee_scolaire}")
+    table_classe = [
+        ["CLASSE", "EFFECTIF"],
+        [classe.classe_name, str(effectif_classe)],
+        
+    ]
+    
+
+    # Dessiner le tableau
+    table = Table(table_classe, colWidths=[100, 60], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.gray),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 12)
+    ]))
+
+    table.wrapOn(c, 4.8*inch, 8.5*inch,)
+    table.drawOn(c, 4.8*inch, 8.5*inch,)
+
+    #c.drawString(4.8*inch, 9.0*inch, 'Année Scolaire: ' + f" {annee_scolaire}")
+    table_sexe_status = [
+        ["SEXE", "STATUT"],
+        [eleve.gender, eleve.statut],
+        
+    ]
+
+     # Dessiner le tableau
+    table = Table(table_sexe_status, colWidths=[100, 60], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.gray),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 12)
+    ]))
+
+    table.wrapOn(c, 4.8*inch, 7.6*inch,)
+    table.drawOn(c, 4.8*inch, 7.6*inch,)
+
+    table_matricule = [
+        [f"N° Matricule: {eleve.numero_matricule}"],
+        
+    ]
+
+     # Dessiner le tableau
+    table = Table(table_matricule, colWidths=[160, 0], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 12)
+    ]))
+
+    table.wrapOn(c, 4.8*inch, 7.4*inch,)
+    table.drawOn(c, 4.8*inch, 7.4*inch,)
+
+    table_date_naissance = [
+        [f"Date de Nais: {eleve.date_naissance.strftime('%d-%b-%Y')}"]
+        
+    ]
+
+     # Dessiner le tableau
+    table = Table(table_date_naissance, colWidths=[160, 0], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 12)
+    ]))
+
+    table.wrapOn(c, 4.8*inch, 7.2*inch,)
+    table.drawOn(c, 4.8*inch, 7.2*inch,)
+    
+    
+
+
+    col_widths = [90, 50, 50, 50, 50, 30, 50,40,100, 80]
+
+    # Convertir le HTML en tableau pour l'ajouter au PDF
+
+    # Correction de l'accès au dictionnaire
+    totals_row = [
+        [
+            'Totaux :', '', '', '', '', 
+            f"{totaux['total_coefficients']}", 
+            f"{totaux['total_pondered']:.2f}"
+        ] + [''] * 2 
+    ]
+
+    eps_note = notes.filter(matiere__matiere_name='EPS').first()
+
+    # Préparer les données pour le tableau des notes
+    data = [['Matières', 'Notes de\n classe', 'Devoir', 'Compo', 'Moy', 'Coef', 'Notes', 'Rang', 'Observations', 'Prof chargé']]
+
+    for note in notes:
+        data.append([
+            note.matiere.matiere_name, 
+            'Inapte' if note.matiere.matiere_name=='EPS' and eleve.aptitude_sport=='Inapte' else note.evaluation_classe, 
+            'Inapte' if note.matiere.matiere_name=='EPS' and eleve.aptitude_sport=='Inapte' else note.devoir, 
+            'Inapte' if note.matiere.matiere_name=='EPS' and eleve.aptitude_sport=='Inapte' else note.composition, 
+            '  ' if note.matiere.matiere_name=='EPS' and eleve.aptitude_sport=='Inapte' else "{:.2f}".format(note.moyenne_matiere),  # Formatage de la moyenne avec deux chiffres après la virgule
+            note.coefficient, 
+            "{:.2f}".format(note.note_ponderee) if note.note_ponderee is not None else ' ',  # Formatage de la moyenne pondérée avec deux chiffres après la virgule
+            '  ' if note.matiere.matiere_name=='EPS' and eleve.aptitude_sport=='Inapte' else f"{note.rang_matiere}{'er' if note.rang_matiere == 1 and eleve.gender == 'M' else 'ère' if note.rang_matiere == 1 and eleve.gender == 'F' else 'ème'}", 
+            'INAPTE' if note.matiere.matiere_name=='EPS' and eleve.aptitude_sport=='Inapte' else 'TRÈS FAIBLE' if note.moyenne_matiere < 5 else 
+            'FAIBLE' if 5 <= note.moyenne_matiere < 7 else 
+            'TRÈS INSUFFISANT' if 7 <= note.moyenne_matiere < 8 else 
+            'INSUFFISANT' if 8 <= note.moyenne_matiere < 10 else 
+            'PASSABLE' if 10 <= note.moyenne_matiere < 12 else 
+            'ASSEZ BIEN' if 12 <= note.moyenne_matiere < 14 else 
+            'BIEN' if 14 <= note.moyenne_matiere < 16 else 
+            'TRÈS BIEN' if 16 <= note.moyenne_matiere < 18 else 
+            'EXCELLENT' , 
+            note.matiere.professeur_id.admin.first_name
+        ])
+    
+    if not eps_note and eleve.aptitude_sport == 'Inapte':
+        eps_matiere = Matieres.objects.filter(matiere_name='EPS').select_related(
+            'professeur_id__admin'
+        ).first()
+
+        if eps_matiere:
+            data.append([
+                'EPS',
+                'Inapte',
+                'Inapte',
+                'Inapte',
+                ' ',
+                eps_matiere.coefficient,
+                ' ',
+                ' ',
+                'DISPENSE',
+                eps_matiere.professeur_id.admin.first_name
+            ])
+
+
+    data.extend(totals_row)
+    # Créer le tableau
+    table = Table(data, colWidths=col_widths, rowHeights=None)
+    # Appliquer un style au tableau
+    style = TableStyle([('BACKGROUND', (0, 0), (-1, 0), colors.gray),
+                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+                        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+                        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+                        ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
+                        ('GRID', (0, 0), (-1, -1), 1, colors.black)])
+
+    # Appliquer le style à la ligne des totaux 
+    total_row_index = len(data) - 1 
+    style.add('FONTNAME', (0, total_row_index), (-1, total_row_index), 'Helvetica-Bold') 
+    style.add('FONTSIZE', (0, total_row_index), (-1, total_row_index), 13)
+
+    table.setStyle(style)
+
+    # Positionner le tableau sur le canevas
+    table.wrapOn(c, 0, 0)
+    table.drawOn(c, -60, 250)
+    
+    c.drawString(-0.4 * inch, 2.8 * inch, f"Moyenne Générale du {trimestre.periode_name} : {moyenne_trimestre:.2f}")
+    c.drawString(-0.4 * inch, 2.5 * inch, f"Rang : {rang_trimestre}{'er' if rang_trimestre == 1 and eleve.gender == 'M' else 'ère' if rang_trimestre == 1 and eleve.gender == 'F' else 'ème'}")
+    
+    y_position = 2.75 * inch
+    c.setFont("Helvetica-Bold", 9)
+    y_position -= 0.5 * inch
+
+    # Afficher les périodes selon les règles définies
+    for periode_name in periodes_a_afficher:
+        data = moyennes_par_periode.get(periode_name)
+
+        if data and data["moyenne"] is not None:
+            suffixe = get_rang_suffix(data["rang"], eleve.gender)
+
+            c.drawString(
+                1.0 * inch,
+                y_position,
+                f"Moyenne du {periode_name} : {data['moyenne']:.2f}   Rang : {suffixe}"
+            )
+            y_position -= 0.2 * inch
+
+    
+    # Afficher la moyenne annuelle si nécessaire
+    if afficher_moyenne_annuelle and moyenne_annuelle is not None:
+        c.setFont("Helvetica-Bold", 12)
+        suffixe = 'er' if moyenne_annuelle.rang == 1 and eleve.gender == 'M' else 'ère' if moyenne_annuelle.rang == 1 and eleve.gender == 'F' else 'ème'
+        
+        c.drawString(1.0 * inch, y_position, 
+                f"Moyenne Annuelle : {moyenne_annuelle.moyenne:.2f}") 
+        c.drawString(1.0 * inch, y_position-0.2 * inch, 
+                f"Rang Annuel : {moyenne_annuelle.rang}{suffixe}") 
+        
+    # Utilisez "ou 0" pour éviter le NoneType lors du formatage
+    c.drawString(4.2 * inch, 1.3 * inch, f"Moyenne Générale de la classe : {moyenne_generale or 0:.2f}")
+    c.drawString(4.2 * inch, 1.7 * inch, f"Forte Moyenne de la classe : {moyenne_max or 0:.2f}")
+    c.drawString(4.2 * inch, 1.5 * inch, f"Faible Moyenne de la classe : {moyenne_min or 0:.2f}")
+    
+
+    table_classe = [["Catégories Matières", "Moyenne", "Rang"]]
+
+    for mc in moyennes_par_categorie:
+        table_classe.append([
+            mc.categorie.nom, 
+            "{:.2f}".format(mc.moyenne) if mc.moyenne else "0.00",
+            get_rang_suffix(mc.rang, eleve.gender),
+        ])
+
+    # Dessiner le tableau
+    table = Table(table_classe, colWidths=[120, 60, 50], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.gray),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 12)
+    ]))
+    
+    table.wrapOn(c, 4.2 * inch, 2.0 * inch)
+    table.drawOn(c, 4.2 * inch, 2.0 * inch)
+
+    
+    c.setFont("Helvetica-Bold", 14)
+
+    c.drawString(1.8 * inch, 0.5 * inch, "Observations du conseil")
+    c.drawString(1.8 * inch, 0.3 * inch, "______________________")
+    c.drawString(1.8 * inch, 0.0 * inch, "______________________")
+
+    c.setFont("Helvetica-Bold", 12)
+    import locale
+    from datetime import date
+
+    #locale.setlocale(locale.LC_TIME, 'fr_FR.UTF-8')
+
+    # Obtenir la date d'aujourd'hui
+    dt = date.today().strftime("%d-%b-%Y")
+
+    c.drawString(4.8 * inch, 1 * inch, "BLITTA, le " + dt)
+
+    c.setFont("Helvetica-Oblique", 12)
+    c.drawString(5.3 * inch, 0.6 * inch, "Le Proviseur")
+    
+
+    # Tableau de disciplines et d'observations
+    table_disciplines = [
+        ["TABLEAU D'HONNEUR", "✔" if discipline and discipline.tableau_honneur else ""],
+        ["FELICITATIONS", "✔" if discipline and discipline.felicitations else ""],
+        ["ENCOURAGEMENTS", "✔" if discipline and discipline.encouragements else ""],
+    ]
+
+
+    # Dessiner le tableau
+    table = Table(table_disciplines, colWidths=[114, 40], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 10)
+    ]))
+
+    table.wrapOn(c, 1.2 * inch, 0.85 * inch)
+    table.drawOn(c, 1.2 * inch, 0.85 * inch)
+
+    # Les sections AVERTISSEMENT et BLAME (sans données)
+    # Créer des tables vides pour ces sections
+
+    absences_and_retard_table = [
+        ["Absences", f"{discipline.absences} h" if discipline and discipline.absences else ""],
+        ["Retard", f"{discipline.retards} h" if discipline and discipline.retards else ""],
+    ]
+
+    empty_table_avertissement = [
+        ["Absences", "✔" if discipline and discipline.avert_absences else ""],
+        ["Retards", "✔" if discipline and discipline.avert_retards else ""],
+        ["Travail", "✔" if discipline and discipline.avert_travail else ""],
+        ["Discipline", "✔" if discipline and discipline.avert_discipline else ""],
+    ]
+
+
+    empty_table_blame = [
+        ["Travail", "✔" if discipline and discipline.blame_travail else ""],
+        ["Discipline", "✔" if discipline and discipline.blame_discipline else ""],
+    ]
+
+    # Tableau pour ABSENCE ET RETARD
+    absence_table = Table(absences_and_retard_table, colWidths=[60, 30], rowHeights=14)
+    absence_table.setStyle(TableStyle([
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10)
+    ]))
+    absence_table.wrapOn(c, -0.4 * inch, 1.8 * inch)
+    absence_table.drawOn(c, -0.4 * inch, 1.8 * inch)
+
+    # Tableau pour AVERTISSEMENT
+    avertissement_table = Table(empty_table_avertissement, colWidths=[60, 30], rowHeights=14)
+    avertissement_table.setStyle(TableStyle([
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10)
+    ]))
+    avertissement_table.wrapOn(c, -0.4 * inch, 0.6 * inch)
+    avertissement_table.drawOn(c, -0.4 * inch, 0.6 * inch)
+
+    # Tableau pour BLAME
+    blame_table = Table(empty_table_blame, colWidths=[60, 30], rowHeights=14)
+    blame_table.setStyle(TableStyle([
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 10)
+    ]))
+    blame_table.wrapOn(c, -0.4 * inch, 0.0 * inch)
+    blame_table.drawOn(c, -0.4 * inch, 0.0 * inch)
+
+    c.setFont("Helvetica-Bold", 8)
+    c.drawString(-0.2*inch, 1.45*inch, "AVERTISSEMENT")
+
+    c.setFont("Helvetica-Bold", 8)
+    c.drawString(0*inch, 0.4*inch, "BLAME")
+
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(0*inch, -0.2*inch, "Titulaire")
+
+    c.setFont("Helvetica-Bold", 12)
+    c.drawString(0*inch, -0.8*inch, classe.titulaire.admin.first_name + "  "+ classe.titulaire.admin.last_name )
+
+    c.showPage()
+    c.save()
+
+    # Récupérer le contenu du buffer
+    pdf = buffer.getvalue()
+    buffer.close()
+
+    # Retourner le PDF en tant que réponse HTTP pour le téléchargement ou l'affichage
+    response = HttpResponse(content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{eleve.admin.first_name}_{eleve.admin.last_name}.pdf"'
+    response.write(pdf)
+    return response
+
+
+def get_rang_suffix(rang, gender):
+    if not rang: return "---"
+    if rang == 1:
+        return f"{rang}er" if gender == 'M' else f"{rang}ère"
+    return f"{rang}ème"
+
+
+from io import BytesIO
+from PyPDF2 import PdfReader, PdfWriter
+import zipfile
+
 @staticmethod
 def download_class_reports(request, trimestre_id, classe_id):
+    # Récupérer la classe et le trimestre
+    trimestre = get_object_or_404(Periode, pk=trimestre_id)
+    classe = Classes.objects.get(pk=classe_id)
+    annee_scolaire = trimestre.annee_scolaire
+    
+    # FILTRER les élèves : seulement ceux inscrits dans l'année scolaire du trimestre
+    eleves = classe.students.filter(annee_scolaire=annee_scolaire)
+    
+    # Vérification supplémentaire
+    if not eleves.exists():
+        return HttpResponse("Aucun élève trouvé pour cette classe et cette année scolaire")
+
+    # Créer un objet PdfWriter pour fusionner les PDFs
+    pdf_writer = PdfWriter()
+    
+    for eleve in eleves:
+        try:
+            # Générer le bulletin pour chaque élève
+            eleve_report = generate_bulletin_pdf(request, trimestre.id, eleve.id)
+            
+            # Lire le PDF généré avec PyPDF2
+            pdf_reader = PdfReader(BytesIO(eleve_report.content))
+            
+            # Ajouter toutes les pages du PDF élève au PDF fusionné
+            for page_num in range(len(pdf_reader.pages)):
+                page = pdf_reader.pages[page_num]
+                pdf_writer.add_page(page)
+                
+        except Exception as e:
+            print(f"Erreur pour l'élève {eleve.admin.first_name} {eleve.admin.last_name}: {e}")
+            continue
+
+    # Créer un buffer pour le PDF fusionné
+    merged_pdf_buffer = BytesIO()
+    pdf_writer.write(merged_pdf_buffer)
+    merged_pdf_buffer.seek(0)
+
+    # Créer une réponse HTTP avec le PDF fusionné
+    response = HttpResponse(merged_pdf_buffer, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="{classe.classe_name}_reports_merged.pdf"'
+
+    return response
+
+
+
+@staticmethod
+def download_class_reports3(request, trimestre_id, classe_id):
     # Récupérer la classe et le trimestre
     trimestre = get_object_or_404(Periode, pk=trimestre_id)
     classe = Classes.objects.get(pk=classe_id)
@@ -2329,6 +4391,40 @@ def download_class_reports(request, trimestre_id, classe_id):
 
     return response
 
+
+
+
+@staticmethod
+def download_class_reports1(request, trimestre_id, classe_id):
+    trimestre = get_object_or_404(Periode, pk=trimestre_id)
+    classe = get_object_or_404(Classes, pk=classe_id)
+    
+    # 1. Charger tous les élèves avec leurs données d'admin en une seule requête
+    eleves = Students.objects.filter(
+        classe_id=classe, 
+        annee_scolaire=trimestre.annee_scolaire
+    ).select_related('admin')
+
+    # 2. Pré-calculer les stats globales de la classe (Une seule fois !)
+    stats_classe = StatsClasseTrimestre.objects.filter(
+        classe=classe, trimestre=trimestre
+    ).first()
+    effectif_classe = eleves.count()
+
+    zip_buffer = BytesIO()
+    with zipfile.ZipFile(zip_buffer, 'w') as report_zip:
+        for eleve in eleves:
+            # On passe les stats déjà chargées à la fonction de génération
+            pdf_content = generate_single_pdf_content(eleve, trimestre, stats_classe, effectif_classe)
+            
+            filename = f"{eleve.admin.last_name}_{eleve.admin.first_name}.pdf".replace(" ", "_")
+            report_zip.writestr(filename, pdf_content)
+
+    zip_buffer.seek(0)
+    response = HttpResponse(zip_buffer, content_type='application/zip')
+    response['Content-Disposition'] = f'attachment; filename="Bulletins_{classe.classe_name}.zip"'
+    return response
+
 #======================================
 def generate_bulletin_pdf1(request, trimestre_id, eleve_id):
     eleve = get_object_or_404(Students, pk=eleve_id)
@@ -2350,7 +4446,7 @@ def generate_bulletin_pdf1(request, trimestre_id, eleve_id):
     notes = Note.objects.filter(eleve=eleve, trimestre=trimestre).order_by('numero_matiere')
     for note in notes:
         # Calculez la moyenne_note pour chaque note
-        note.moyenne_note = (((note.evaluation_classe + note.devoir)/2) + note.composition) / 2
+        note.moyenne_matiere = (((note.evaluation_classe + note.devoir)/2) + note.composition) / 2
         note.moyenne_ponderee = note.moyenne_note * note.coefficient
         
          # Mettre à jour le rang_matiere à partir de la table RangMatiere
@@ -2558,7 +4654,7 @@ def generate_bulletin_pdf1(request, trimestre_id, eleve_id):
     # Obtenir la date d'aujourd'hui
     dt = date.today().strftime("%d-%b-%Y")
 
-    c.drawString(4.8 * inch, 1 * inch, "Sotouboua, le " + dt)
+    c.drawString(4.8 * inch, 1 * inch, "BLITTA, le " + dt)
 
     c.setFont("Helvetica-Oblique", 12)
     c.drawString(5.3 * inch, 0.6 * inch, "Le Proviseur")
@@ -2641,7 +4737,7 @@ def generate_bulletin_pdf1(request, trimestre_id, eleve_id):
     response.write(pdf)
     return response
 
-def generate_bulletin_pdf(request, trimestre_id, eleve_id):
+def generate_bulletin_pdf2(request, trimestre_id, eleve_id):
     eleve = get_object_or_404(Students, pk=eleve_id)
     trimestre = get_object_or_404(Periode, pk=trimestre_id)
     annee_scolaire = trimestre.annee_scolaire
@@ -2752,10 +4848,10 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
     c.setFont("Helvetica-Bold", 13)
     c.drawString(0, 7.8*inch, "Nom : " + eleve.admin.first_name) 
     c.drawString(0, 7.5*inch, "Prénom : " + eleve.admin.last_name)
-    c.drawString(0, 7.2*inch, "Sexe : " + eleve.gender)
-    c.drawString(80, 7.2*inch, "Statut : " + eleve.statut)
-    c.drawString(200, 7.2*inch, "N° Matricule : " + eleve.numero_matricule)
-    c.drawString(0, 6.9*inch, "Date de Naissance: " + eleve.date_naissance.strftime('%d-%b-%Y'))
+    # c.drawString(0, 7.2*inch, "Sexe : " + eleve.gender)
+    # c.drawString(80, 7.2*inch, "Statut : " + eleve.statut)
+    # c.drawString(200, 7.2*inch, "N° Matricule : " + eleve.numero_matricule)
+    # c.drawString(0, 6.9*inch, "Date de Naissance: " + eleve.date_naissance.strftime('%d-%b-%Y'))
     
     c.setFont("Helvetica-Bold", 12)
     c.drawString(4.8*inch, 9.0*inch, 'Année Scolaire: ' + f" {annee_scolaire}")
@@ -2764,6 +4860,7 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
         [classe.classe_name, str(effectif_classe)],
         
     ]
+    
 
     # Dessiner le tableau
     table = Table(table_classe, colWidths=[100, 60], rowHeights=14)
@@ -2778,32 +4875,84 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
 
     table.wrapOn(c, 4.8*inch, 8.5*inch,)
     table.drawOn(c, 4.8*inch, 8.5*inch,)
+
+    #c.drawString(4.8*inch, 9.0*inch, 'Année Scolaire: ' + f" {annee_scolaire}")
+    table_sexe_status = [
+        ["SEXE", "STATUT"],
+        [eleve.gender, eleve.statut],
+        
+    ]
+
+     # Dessiner le tableau
+    table = Table(table_sexe_status, colWidths=[100, 60], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.gray),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 12)
+    ]))
+
+    table.wrapOn(c, 4.8*inch, 7.6*inch,)
+    table.drawOn(c, 4.8*inch, 7.6*inch,)
+
+    table_matricule = [
+        [f"N° Matricule: {eleve.numero_matricule}"],
+        
+    ]
+
+     # Dessiner le tableau
+    table = Table(table_matricule, colWidths=[160, 0], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 12)
+    ]))
+
+    table.wrapOn(c, 4.8*inch, 7.4*inch,)
+    table.drawOn(c, 4.8*inch, 7.4*inch,)
+
+    table_date_naissance = [
+        [f"Date de Nais: {eleve.date_naissance.strftime('%d-%b-%Y')}"]
+        
+    ]
+
+     # Dessiner le tableau
+    table = Table(table_date_naissance, colWidths=[160, 0], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 12)
+    ]))
+
+    table.wrapOn(c, 4.8*inch, 7.2*inch,)
+    table.drawOn(c, 4.8*inch, 7.2*inch,)
     
     
     # Récupérer le chemin de l'image de profil de l'élève
-    profile_name = eleve.profile_pic.name.lstrip("/media/")
-    image_path = os.path.join(settings.MEDIA_ROOT, profile_name).replace("\\", "/")
+    # profile_name = eleve.profile_pic.name.lstrip("/media/")
+    # image_path = os.path.join(settings.MEDIA_ROOT, profile_name).replace("\\", "/")
 
-    print("🖼️ Image Path utilisé:", image_path)
+    # print("🖼️ Image Path utilisé:", image_path)
 
-    # Vérification que le fichier existe
-    if not os.path.exists(image_path):
-        raise OSError(f"Cannot open resource: {image_path}")
+    # # Vérification que le fichier existe
+    # if not os.path.exists(image_path):
+    #     raise OSError(f"Cannot open resource: {image_path}")
 
-    try:
-        with PILImage.open(image_path) as im:
-            im = im.convert("RGB")  # assure un vrai format compatible
-            temp_img = BytesIO()
-            im.save(temp_img, format="JPEG")
-            temp_img.seek(0)
-            img_reader = ImageReader(temp_img)
-            c.drawImage(img_reader, 5.5 * inch, 6.8 * inch, width=100, height=120)
-    except Exception as e:
-        print(f"⚠️ Erreur lecture image: {e}")
+    # try:
+    #     with PILImage.open(image_path) as im:
+    #         im = im.convert("RGB")  # assure un vrai format compatible
+    #         temp_img = BytesIO()
+    #         im.save(temp_img, format="JPEG")
+    #         temp_img.seek(0)
+    #         img_reader = ImageReader(temp_img)
+    #         c.drawImage(img_reader, 5.5 * inch, 6.8 * inch, width=100, height=120)
+    # except Exception as e:
+    #     print(f"⚠️ Erreur lecture image: {e}")
 
-
-
-    
 
     col_widths = [90, 50, 50, 50, 50, 30, 50,40,100, 80]
 
@@ -2849,15 +4998,21 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
                         ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
                         ('GRID', (0, 0), (-1, -1), 1, colors.black)])
 
+    # Appliquer le style à la ligne des totaux 
+    total_row_index = len(data) - 1 
+    style.add('FONTNAME', (0, total_row_index), (-1, total_row_index), 'Helvetica-Bold') 
+    style.add('FONTSIZE', (0, total_row_index), (-1, total_row_index), 13)
+
     table.setStyle(style)
 
     # Positionner le tableau sur le canevas
     table.wrapOn(c, 0, 0)
-    table.drawOn(c, -60, 270)
+    table.drawOn(c, -60, 220)
     
-    c.drawString(0 * inch, 3.2 * inch, f"Moyenne Générale du {trimestre.periode_name} : {moyenne_trimestre:.2f}" + "   " + f"Rang : {rang_trimestre}{'er' if rang_trimestre == 1 and eleve.gender == 'M' else 'ère' if rang_trimestre == 1 and eleve.gender == 'F' else 'ème'}")
+    c.drawString(-0.4 * inch, 2.8 * inch, f"Moyenne Générale du {trimestre.periode_name} : {moyenne_trimestre:.2f}")
+    c.drawString(-0.4 * inch, 2.5 * inch, f"Rang : {rang_trimestre}{'er' if rang_trimestre == 1 and eleve.gender == 'M' else 'ère' if rang_trimestre == 1 and eleve.gender == 'F' else 'ème'}")
     
-    y_position = 2.6 * inch
+    y_position = 2.75 * inch
     c.setFont("Helvetica-Bold", 9)
     y_position -= 0.5 * inch
 
@@ -2865,20 +5020,20 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
         if moyenne is None:
             c.drawString(-0.4 * inch, y_position, f"{periode_name}: ---")
         else:
-            c.drawString(-0.4 * inch, y_position, f"{periode_name}: {moyenne:.2f}  Rang: ")
+            c.drawString(-0.4 * inch, y_position, f"{periode_name}: {moyenne:.2f}  Rang: {rang_trimestre}{'er' if rang_trimestre == 1 and eleve.gender == 'M' else 'ère' if rang_trimestre == 1 and eleve.gender == 'F' else 'ème'}")
         y_position -= 0.2 * inch
 
     if moyenne_annuelle is not None:
         c.setFont("Helvetica-Bold", 12)
-        c.drawString(-0.4 * inch, y_position, f"Moyenne Annuelle : {moyenne_annuelle:.2f}      Rang: ")
+        c.drawString(-0.4 * inch, y_position, f"Moyenne Annuelle : {moyenne_annuelle:.2f}      Rang: {rang_trimestre}{'er' if rang_trimestre == 1 and eleve.gender == 'M' else 'ère' if rang_trimestre == 1 and eleve.gender == 'F' else 'ème'}")
         
-    c.drawString(2.5 * inch, 2.1 * inch, f"Forte Moyenne de la classe : {moyenne_max:.2f}")
-    c.drawString(2.5 * inch, 1.9 * inch, f"Faible Moyenne de la classe : {moyenne_min:.2f}")
-    c.drawString(2.5 * inch, 1.7 * inch, f"Moyenne Générale de la classe : {moyenne_generale:.2f}")
+    c.drawString(3.5 * inch, 1.8 * inch, f"Forte Moyenne de la classe : {moyenne_max:.2f}")
+    c.drawString(3.5 * inch, 1.6 * inch, f"Faible Moyenne de la classe : {moyenne_min:.2f}")
+    c.drawString(3.5 * inch, 1.4 * inch, f"Moyenne Générale de la classe : {moyenne_generale:.2f}")
     
 
     table_classe = [
-        ["Catégorie Matière", "Moyenne"],
+        ["Catégories Matières", "Moyenne"],
         
         
     ] 
@@ -2899,15 +5054,15 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
         ('FONTSIZE', (0, 0), (-1, -1), 12)
     ]))
     
-    table.wrapOn(c, -0.4 * inch, 2.3 * inch)
-    table.drawOn(c, -0.4 * inch, 2.3 * inch)
+    table.wrapOn(c, 3.5 * inch, 2.0 * inch)
+    table.drawOn(c, 3.5 * inch, 2.0 * inch)
 
     
     c.setFont("Helvetica-Bold", 14)
 
-    c.drawString(1.8 * inch, 1 * inch, "Observations du conseil")
-    c.drawString(1.8 * inch, 0.8 * inch, "______________________")
-    c.drawString(1.8 * inch, 0.5 * inch, "______________________")
+    c.drawString(1.8 * inch, 0.5 * inch, "Observations du conseil")
+    c.drawString(1.8 * inch, 0.3 * inch, "______________________")
+    c.drawString(1.8 * inch, 0.0 * inch, "______________________")
 
     c.setFont("Helvetica-Bold", 12)
     import locale
@@ -2918,29 +5073,29 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
     # Obtenir la date d'aujourd'hui
     dt = date.today().strftime("%d-%b-%Y")
 
-    c.drawString(4.8 * inch, 1 * inch, "Sotouboua, le " + dt)
+    c.drawString(4.8 * inch, 1 * inch, "BLITTA, le " + dt)
 
     c.setFont("Helvetica-Oblique", 12)
     c.drawString(5.3 * inch, 0.6 * inch, "Le Proviseur")
     
 
     # Tableau de disciplines et d'observations
-    # table_disciplines = [
-    #     ["FELICITATIONS", ""],
-    #     ["ENCOURAGEMENTS", ""],
-    #     ["TABLEAU D'HONNEUR", ""]
-    # ]
+    table_disciplines = [
+        ["TABLEAU D'HONNEUR", ""],
+        ["FELICITATIONS", ""],
+        ["ENCOURAGEMENTS", ""]
+    ]
 
-    # # Dessiner le tableau
-    # table = Table(table_disciplines, colWidths=[114, 40], rowHeights=14)
-    # table.setStyle(TableStyle([
-    #     ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
-    #     ('GRID', (0, 0), (-1, -1), 1, colors.black),
-    #     ('FONTSIZE', (0, 0), (-1, -1), 8)
-    # ]))
+    # Dessiner le tableau
+    table = Table(table_disciplines, colWidths=[114, 40], rowHeights=14)
+    table.setStyle(TableStyle([
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 10)
+    ]))
 
-    # table.wrapOn(c, -0.4 * inch, 2.3 * inch)
-    # table.drawOn(c, -0.4 * inch, 2.3 * inch)
+    table.wrapOn(c, 1.2 * inch, 0.85 * inch)
+    table.drawOn(c, 1.2 * inch, 0.85 * inch)
 
     # Les sections AVERTISSEMENT et BLAME (sans données)
     # Créer des tables vides pour ces sections
@@ -2950,7 +5105,6 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
         ["Retards", ""],
         ["Travail", ""],
         ["Discipline", ""],
-        ["Exclusions", ""],
     ]
 
     empty_table_blame = [
@@ -2959,26 +5113,26 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
     ]
 
     # Tableau pour AVERTISSEMENT
-    avertissement_table = Table(empty_table_avertissement, colWidths=[50, 30], rowHeights=14)
+    avertissement_table = Table(empty_table_avertissement, colWidths=[60, 30], rowHeights=14)
     avertissement_table.setStyle(TableStyle([
         ('GRID', (0, 0), (-1, -1), 1, colors.black),
-        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-        ('FONTSIZE', (0, 0), (-1, -1), 8)
+        ('ALIGN', (0, 0), (-1, -1), 'LEFT'),
+        ('FONTSIZE', (0, 0), (-1, -1), 10)
     ]))
-    avertissement_table.wrapOn(c, -0.4 * inch, 0.5 * inch)
-    avertissement_table.drawOn(c, -0.4 * inch, 0.5 * inch)
+    avertissement_table.wrapOn(c, -0.4 * inch, 0.6 * inch)
+    avertissement_table.drawOn(c, -0.4 * inch, 0.6 * inch)
 
     # Tableau pour BLAME
-    blame_table = Table(empty_table_blame, colWidths=[50, 30], rowHeights=14)
+    blame_table = Table(empty_table_blame, colWidths=[60, 30], rowHeights=14)
     blame_table.setStyle(TableStyle([
         ('GRID', (0, 0), (-1, -1), 1, colors.black),
-        ('FONTSIZE', (0, 0), (-1, -1), 8)
+        ('FONTSIZE', (0, 0), (-1, -1), 10)
     ]))
     blame_table.wrapOn(c, -0.4 * inch, 0.0 * inch)
     blame_table.drawOn(c, -0.4 * inch, 0.0 * inch)
 
     c.setFont("Helvetica-Bold", 8)
-    c.drawString(0*inch, 1.5*inch, "AVERTISSEMENT")
+    c.drawString(-0.2*inch, 1.45*inch, "AVERTISSEMENT")
 
     c.setFont("Helvetica-Bold", 8)
     c.drawString(0*inch, 0.4*inch, "BLAME")
@@ -3099,7 +5253,7 @@ def resultat_examen_pdf(request, examen_blanc_id):
 
 def resultat_classe_pdf(request, trimestre_id, classe_id):
     classe = get_object_or_404(Classes, pk=classe_id)
-    trimestre_selected = get_object_or_404(Periode, pk=classe_id)
+    trimestre_selected = get_object_or_404(Periode, pk=trimestre_id)
     annee_scolaire = SessionYearModel.get_current_session()
     eleves = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire)
     matieres = Matieres.objects.filter(classe_id=classe.id).order_by("matiere_name")
@@ -3205,64 +5359,92 @@ def resultat_classe_pdf(request, trimestre_id, classe_id):
     buffer.seek(0)
     return FileResponse(buffer, as_attachment=True, filename='resultat_classe.pdf')
 
+
+
 def attribuer_rang_annuel(classe, annee_scolaire):
     moyennes_annuelles = MoyenneAnnuelle.objects.filter(eleve__classe_id=classe, annee_scolaire=annee_scolaire).order_by('-moyenne')
     for index, moyenne_annuelle in enumerate(moyennes_annuelles):
         moyenne_annuelle.rang = index + 1
         moyenne_annuelle.save()
 
+from django.db.models.functions import Coalesce
+from django.db.models import Value, IntegerField
+
 def resultat_annuel_classe(request, classe_id):
     classe = get_object_or_404(Classes, pk=classe_id)
     annee_scolaire = SessionYearModel.get_current_session()
     eleves = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire)
     matieres = Matieres.objects.filter(classe_id=classe.id).order_by("matiere_name")
-    trimestres = Periode.objects.filter(annee_scolaire=annee_scolaire)
     
-
-
-     # Calculer les moyennes trimestrielles pour chaque élève
+    # 1. Sélectionner uniquement les périodes avec des moyennes
+    trimestres = Periode.objects.filter(
+        annee_scolaire=annee_scolaire
+    ).filter(
+        Exists(Moyenne.objects.filter(periode=OuterRef('pk'), eleve__in=eleves))
+    )
+    
+    # Calculer les moyennes annuelles pour chaque élève
     for eleve in eleves:
-        
         eleve.calculer_moyenne_annuelle(annee_scolaire)
     
-    # Attribuer les rangs en fonction de la classe pour chaque période
-    
+    # Attribuer les rangs dans la base de données
     attribuer_rang_annuel(classe, annee_scolaire)
     
-    # Récupérer les moyennes et les rangs pour chaque élève pour le template
+    # =========================================================================
+    # CORRECTION : On trie directement via la base de données en utilisant l'ID ou une sous-requête
+    # =========================================================================
+    # On recharge les élèves de la classe mais cette fois-ci ordonnés par le rang enregistré dans MoyenneAnnuelle
+    # On utilise Subquery pour récupérer le rang associé à chaque élève pour l'année en cours
+    rang_subquery = MoyenneAnnuelle.objects.filter(
+        eleve=OuterRef('pk'),
+        annee_scolaire=annee_scolaire
+    ).values('rang')[:1]
+
+    # On annote le QuerySet avec le rang, on remplace le vide par 999, et on trie !
+    eleves = Students.objects.filter(
+        classe_id=classe, 
+        annee_scolaire=annee_scolaire
+    ).annotate(
+        rang_calcule=Coalesce(Subquery(rang_subquery), Value(999), output_field=IntegerField())
+    ).order_by('rang_calcule')
+    # =========================================================================
+    
+    # Récupérer et associer les variables pour le template (Moyenne, rang et périodes)
     for eleve in eleves:
         moyenne_trimestre_obj = MoyenneAnnuelle.objects.filter(
             eleve=eleve,
             annee_scolaire=annee_scolaire
         ).first()
+        
         if moyenne_trimestre_obj:
             eleve.moyenne_annuelle = moyenne_trimestre_obj.moyenne
             eleve.rang_annuel = moyenne_trimestre_obj.rang
         else:
             eleve.moyenne_annuelle = None
-            eleve.rang_annuel = None
-           
-    # Annotation des élèves avec les moyennes des matières
-    for eleve in eleves:
-        eleve.moyenne_periodes = [Moyenne.objects.get(eleve=eleve, periode=periode) for periode in trimestres]
+            eleve.rang_annuel = None 
+            
+        # Annotation des périodes
+        eleve.moyenne_periodes = [
+            Moyenne.objects.filter(eleve=eleve, periode=periode).first() 
+            for periode in trimestres
+        ]
        
     moyennes_classe = MoyenneAnnuelle.objects.filter(eleve__classe_id=classe, annee_scolaire=annee_scolaire)
-    moyenne_max = moyennes_classe.aggregate(Max('moyenne'))['moyenne__max']
-    moyenne_min = moyennes_classe.aggregate(Min('moyenne'))['moyenne__min']
-    moyenne_generale = moyennes_classe.aggregate(Avg('moyenne'))['moyenne__avg']
+    moyenne_max = moyennes_classe.aggregate(Max('moyenne'))['moyenne__max'] or 0.00
+    moyenne_min = moyennes_classe.aggregate(Min('moyenne'))['moyenne__min'] or 0.00
+    moyenne_generale = moyennes_classe.aggregate(Avg('moyenne'))['moyenne__avg'] or 0.00
     nombre_moyennes = moyennes_classe.filter(moyenne__gte=10).count()
-    
     
     return render(request, 'hod_template/view_annuel_classe_results.html', {
         'classe': classe,
-        'eleves': eleves,
-        'annee_scolaire':annee_scolaire,
+        'eleves': eleves, # Le QuerySet est maintenant parfaitement trié par la BDD
+        'annee_scolaire': annee_scolaire,
         'matieres': matieres,
         'trimestres': trimestres,
-        'moyenne_max':moyenne_max,
-        'moyenne_min':moyenne_min,
-        'moyenne_generale':moyenne_generale,
-        'nombre_moyennes':nombre_moyennes,
+        'moyenne_max': moyenne_max,
+        'moyenne_min': moyenne_min,
+        'moyenne_generale': moyenne_generale,
+        'nombre_moyennes': nombre_moyennes,
     })
 
 def resultat_annuel_classe_pdf(request, classe_id):
@@ -3270,20 +5452,24 @@ def resultat_annuel_classe_pdf(request, classe_id):
     annee_scolaire = SessionYearModel.get_current_session()
     eleves = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire)
     matieres = Matieres.objects.filter(classe_id=classe.id).order_by("matiere_name")
-    trimestres = Periode.objects.filter(annee_scolaire=annee_scolaire)
     
-
-
-     # Calculer les moyennes trimestrielles pour chaque élève
+    # 1. Sélectionner uniquement les périodes avec des moyennes
+    trimestres = Periode.objects.filter(
+        annee_scolaire=annee_scolaire
+    ).filter(
+        Exists(Moyenne.objects.filter(periode=OuterRef('pk'), eleve__in=eleves))
+    )
+    
+    # Calculer les moyennes annuelles pour chaque élève
     for eleve in eleves:
-        
         eleve.calculer_moyenne_annuelle(annee_scolaire)
     
-    # Attribuer les rangs en fonction de la classe pour chaque période
-    
+    # Attribuer les rangs dans la base de données
     attribuer_rang_annuel(classe, annee_scolaire)
     
-    # Récupérer les moyennes et les rangs pour chaque élève pour le template
+    # =========================================================================
+    # ÉTAPE 2 : Associer les moyennes/rangs ET ORDONNER PAR RANG (du premier au dernier)
+    # =========================================================================
     for eleve in eleves:
         moyenne_trimestre_obj = MoyenneAnnuelle.objects.filter(
             eleve=eleve,
@@ -3294,31 +5480,36 @@ def resultat_annuel_classe_pdf(request, classe_id):
             eleve.rang_annuel = moyenne_trimestre_obj.rang
         else:
             eleve.moyenne_annuelle = None
-            eleve.rang_annuel = None
+            # On met un grand nombre (ex: 999) temporairement pour envoyer les élèves sans note à la fin
+            eleve.rang_annuel = 999 
+
+    # Tri de la liste des élèves en Python par leur rang annuel (1er, 2ème, 3ème...)
+    eleves = sorted(eleves, key=lambda x: x.rang_annuel)
+    # =========================================================================
            
-    # Annotation des élèves avec les moyennes des matières
+    # Annotation des élèves avec les moyennes des matières pour les trimestres valides
     for eleve in eleves:
-        eleve.moyenne_periodes = [Moyenne.objects.get(eleve=eleve, periode=periode) for periode in trimestres]
+        eleve.moyenne_periodes = [
+            Moyenne.objects.filter(eleve=eleve, periode=periode).first() 
+            for periode in trimestres
+        ]
        
     moyennes_classe = MoyenneAnnuelle.objects.filter(eleve__classe_id=classe, annee_scolaire=annee_scolaire)
-    moyenne_max = moyennes_classe.aggregate(Max('moyenne'))['moyenne__max']
-    moyenne_min = moyennes_classe.aggregate(Min('moyenne'))['moyenne__min']
-    moyenne_generale = moyennes_classe.aggregate(Avg('moyenne'))['moyenne__avg']
+    moyenne_max = moyennes_classe.aggregate(Max('moyenne'))['moyenne__max'] or 0.00
+    moyenne_min = moyennes_classe.aggregate(Min('moyenne'))['moyenne__min'] or 0.00
+    moyenne_generale = moyennes_classe.aggregate(Avg('moyenne'))['moyenne__avg'] or 0.00
     nombre_moyennes = moyennes_classe.filter(moyenne__gte=10).count()
-    
     
     # Créer une réponse PDF
     response = HttpResponse(content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="resultats_annuels_classe_{classe.classe_name}.pdf"'
 
-
-    # Définir les marges
+    # Configuration ReportLab
     margin_top = 20
     margin_bottom = 20
     margin_left = 30
     margin_right = 30
 
-    # Créer un document PDF avec des marges ajustées
     pdf = SimpleDocTemplate(
         response,
         pagesize=A4,
@@ -3328,62 +5519,63 @@ def resultat_annuel_classe_pdf(request, classe_id):
         bottomMargin=margin_bottom
     )
       
-    # Créez un style personnalisé
     styles = getSampleStyleSheet()
     custom_style = ParagraphStyle(
         'CustomStyle',
         parent=styles['Normal'],
-        fontName='Helvetica-Bold',  # Police en gras
-        fontSize=14,                # Taille de la police
-        leading=16,                 # Interligne
+        fontName='Helvetica-Bold',
+        fontSize=14,
+        leading=16,
     )
-
     
     elements = []
 
-    # Ajouter un titre
-    styles = getSampleStyleSheet()
     title = Paragraph(f"Résultats annuels de la classe {classe.classe_name}", styles['Title'])
     elements.append(title)
 
-    # Définir les données du tableau
     table_data = []
 
     # En-têtes de colonnes
     headers = ['NOM ET PRENOM', 'SEXE']
     for periode in trimestres:
         headers.append(str(periode.periode_name))
-    headers.extend(['Moyenne Annuelle','Rang','Observation'])
+    headers.extend(['Moyenne \n Annuelle', 'Rang', 'Observation'])
     table_data.append(headers)
-    #table_data = [["Nom", "Prénom", "Moyenne Semestre 1", "Moyenne Semestre 1", "Moyenne Semestre 2", "Moyenne Annuelle", "Rang Annuel"]]
     
+    # Remplissage des lignes (qui sont maintenant bien triées par rang)
     for eleve in eleves:
         row = [
             f"{eleve.admin.first_name}  {eleve.admin.last_name}",
             eleve.gender,
         ]
         for moyennes_periode in eleve.moyenne_periodes:
-            moyennes_periode=moyennes_periode.moyenne if moyennes_periode else 'N/A'
-            if isinstance(moyennes_periode, (float, decimal.Decimal)):
-                formatted_moyenne = f"{float(moyennes_periode):.2f}"
+            moyennes_periode_val = moyennes_periode.moyenne if moyennes_periode else 'N/A'
+            if isinstance(moyennes_periode_val, (float, decimal.Decimal)):
+                formatted_moyenne = f"{float(moyennes_periode_val):.2f}"
             else:
-                formatted_moyenne = moyennes_periode
+                formatted_moyenne = moyennes_periode_val
             
             row.append(formatted_moyenne)
-        row.append(f"{eleve.moyenne_annuelle:.2f}")
-        row.append(
+            
+        moy_annuelle = f"{eleve.moyenne_annuelle:.2f}" if eleve.moyenne_annuelle is not None else "N/A"
+        row.append(moy_annuelle)
+        
+        # Affichage propre du rang (Gestion du cas temporaire 999)
+        if eleve.rang_annuel == 999 or eleve.rang_annuel is None:
+            rang_str = "N/A"
+        else:
+            rang_str = (
                 f"{eleve.rang_annuel}er" if eleve.rang_annuel == 1 and eleve.gender == 'M' else
                 f"{eleve.rang_annuel}ère" if eleve.rang_annuel == 1 and eleve.gender == 'F' else
                 f"{eleve.rang_annuel}ème"
             )
-        row.append('Passe')
+        row.append(rang_str)
+        row.append('Passe' if eleve.moyenne_annuelle and eleve.moyenne_annuelle >= 10 else 'Redouble')
         
         table_data.append(row)
 
-    # Création du tableau avec ReportLab
+    # Construction du tableau PDF
     table = Table(table_data, repeatRows=1)
-
-    # Appliquer un style au tableau
     table.setStyle(TableStyle([
         ('BACKGROUND', (0, 0), (-1, 0), colors.gray),
         ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -3396,24 +5588,373 @@ def resultat_annuel_classe_pdf(request, classe_id):
         ('FONTSIZE', (0, 0), (-1, -1), 9)
     ]))
 
-    # Ajouter le tableau aux éléments du document
     elements.append(table)
-    
-    
     elements.append(Paragraph("   "))
       
-    # Ajoutez les Paragraphs avec le style personnalisé
-    elements.append(Paragraph(f"Moyenne Anuelle la plus forte de la classe: {moyenne_max:.2f}", custom_style))
-    elements.append(Paragraph(f"Moyenne Anuelle la plus faible de la classe: {moyenne_min:.2f}", custom_style))
-    elements.append(Paragraph(f"Moyenne Anuelle générale de la classe: {moyenne_generale:.2f}", custom_style))
+    elements.append(Paragraph(f"Moyenne Annuelle la plus forte de la classe: {moyenne_max:.2f}", custom_style))
+    elements.append(Paragraph(f"Moyenne Annuelle la plus faible de la classe: {moyenne_min:.2f}", custom_style))
+    elements.append(Paragraph(f"Moyenne Annuelle générale de la classe: {moyenne_generale:.2f}", custom_style))
 
-
-    # Construire le document PDF
     pdf.build(elements)
-
     return response
 
-def my_temp(c):
+
+
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib.auth.decorators import login_required
+from django.contrib import messages
+from .models import DisciplineTrimestre, Etablissement, ParametreDocument
+from .forms import EtablissementForm, ParametreDocumentForm
+
+@login_required
+def etablissement_config(request):
+    # Récupère ou crée l'établissement
+    etablissement, created = Etablissement.objects.get_or_create(
+        id=1  # Vous pouvez adapter pour gérer plusieurs établissements
+    )
+    
+    if request.method == 'POST':
+        form = EtablissementForm(request.POST, request.FILES, instance=etablissement)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Configuration enregistrée avec succès!')
+            return redirect('etablissement_config')
+    else:
+        form = EtablissementForm(instance=etablissement)
+    
+    return render(request, 'hod_template/config_etablissement.html', {
+        'form': form,
+        'etablissement': etablissement
+    })
+
+@login_required
+def parametre_document_list(request):
+    parametres = ParametreDocument.objects.all()
+    return render(request, 'hod_template/parametre_document_list.html', {
+        'parametres': parametres
+    })
+
+@login_required
+def parametre_document_create(request):
+    etablissement = get_object_or_404(Etablissement, id=1)
+    
+    if request.method == 'POST':
+        form = ParametreDocumentForm(request.POST)
+        if form.is_valid():
+            parametre = form.save(commit=False)
+            parametre.etablissement = etablissement
+            parametre.save()
+            messages.success(request, 'Paramètre créé avec succès!')
+            return redirect('parametre_document_list')
+    else:
+        form = ParametreDocumentForm()
+    
+    return render(request, 'hod_template/parametre_document_form.html', {
+        'form': form,
+        'title': 'Créer un paramètre'
+    })
+
+@login_required
+def parametre_document_edit(request, pk):
+    parametre = get_object_or_404(ParametreDocument, pk=pk)
+    
+    if request.method == 'POST':
+        form = ParametreDocumentForm(request.POST, instance=parametre)
+        if form.is_valid():
+            form.save()
+            messages.success(request, 'Paramètre modifié avec succès!')
+            return redirect('parametre_document_list')
+    else:
+        form = ParametreDocumentForm(instance=parametre)
+    
+    return render(request, 'hod_template/parametre_document_form.html', {
+        'form': form,
+        'title': 'Modifier un paramètre'
+    })
+
+@login_required
+def parametre_document_delete(request, pk):
+    parametre = get_object_or_404(ParametreDocument, pk=pk)
+    if request.method == 'POST':
+        parametre.delete()
+        messages.success(request, 'Paramètre supprimé avec succès!')
+        return redirect('parametre_document_list')
+    
+    return render(request, 'hod_template/parametre_document_confirm_delete.html', {
+        'parametre': parametre
+    })
+
+@login_required
+def preview_document(request):
+    """Aperçu du document avec les paramètres actuels"""
+    etablissement = get_object_or_404(Etablissement, id=1)
+    return render(request, 'hod_template/preview_document.html', {
+        'etablissement': etablissement
+    })
+
+
+def generer_pdf(data):
+    # Créer un buffer pour le PDF
+    buffer = BytesIO()
+    
+    # Créer le canvas PDF
+    c = canvas.Canvas(buffer, pagesize=A4)
+    width, height = A4
+    
+    # Appeler votre fonction avec les données du formulaire
+    c = my_temp(c, data)
+    
+    # Finaliser le PDF
+    c.showPage()
+    c.save()
+    
+    # Préparer la réponse
+    buffer.seek(0)
+    response = HttpResponse(buffer, content_type='application/pdf')
+    response['Content-Disposition'] = 'attachment; filename="bulletin_saisi.pdf"'
+    
+    return response
+
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
+from django.contrib.staticfiles import finders
+from reportlab.pdfgen import canvas
+from .models import Etablissement, ParametreDocument
+
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
+from reportlab.lib.units import inch
+from django.contrib.staticfiles import finders
+from reportlab.pdfgen import canvas
+from .models import Etablissement, ParametreDocument
+from datetime import date
+
+def my_temp1(c, parametre_id=None):
+    """
+    Génère un document exactement comme my_temp(c) mais avec les données de la base
+    """
+    # Récupérer l'établissement
+    etablissement = Etablissement.objects.first()
+    
+    # Récupérer les paramètres du document
+    if parametre_id:
+        parametres = ParametreDocument.objects.get(id=parametre_id)
+    else:
+        parametres = ParametreDocument.objects.first()
+    
+    # Utilisation du format A4
+    width, height = A4
+    
+    # Chemin de l'image d'arrière-plan
+    background_image_path = None
+    if etablissement.background_image:
+        background_image_path = etablissement.background_image.path
+    else:
+        # Fallback vers l'image statique si pas d'image configurée
+        background_image_path = finders.find('dist/img/logo.jpg')
+    
+    # Dessiner l'image d'arrière-plan
+    background_image = ImageReader(background_image_path)
+    c.drawImage(background_image, 0, 0, width=width, height=height, preserveAspectRatio=True)
+    
+    # Dessiner un rectangle semi-transparent par-dessus l'image pour simuler une réduction d'opacité
+    c.setFillColorRGB(1, 1, 1)  # Couleur blanche pour le rectangle
+    c.setFillAlpha(etablissement.opacite_background if etablissement else 0.9)  # Opacité du rectangle depuis la base
+    c.rect(0, 0, width, height, fill=1, stroke=0)
+
+    # Appliquer la translation inch, inch
+    c.translate(inch, inch)
+    
+    # Définir une police de grande taille
+    c.setFont("Helvetica-Bold", 12)
+    c.setFillColorRGB(0, 0, 0)
+    
+    # Texte et autres éléments - utilisant les données de l'établissement
+    ministere = etablissement.ministere if etablissement else "MINISTERE DE L'EDUCATION NATIONALE"
+    c.drawString(-50, 9.5*inch, ministere)
+    
+    c.setFont("Helvetica-Bold", 8)
+    c.line(0.3*inch, 9.4*inch, 1.5*inch, 9.4*inch)
+
+    direction = etablissement.direction_regionale if etablissement else "DIRECTION REGIONALE DE L'EDUCATION, CENTRALE"
+    c.drawString(-50, 9.2*inch, direction)
+    
+    c.line(0.3*inch, 9.1*inch, 1.5*inch, 9.1*inch)
+
+    c.setFont("Helvetica", 6)
+    inspection = etablissement.inspection if etablissement else "INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA"
+    c.drawString(-50, 8.9*inch, inspection)
+
+    c.line(0.3*inch, 8.7*inch, 1.5*inch, 8.7*inch)
+
+    c.setFont("Helvetica-Bold", 13)
+    nom_etablissement = etablissement.nom_etablissement if etablissement else "LYCÉE DE BLITTA"
+    c.drawString(-5, 8.5*inch, nom_etablissement)
+    
+    # Choix des couleurs - utiliser la couleur configurée
+    if etablissement and etablissement.couleur_principale:
+        # Convertir hex en RGB
+        color_hex = etablissement.couleur_principale.lstrip('#')
+        color_rgb = tuple(int(color_hex[i:i+2], 16)/255 for i in (0, 2, 4))
+        c.setStrokeColorRGB(*color_rgb)
+    else:
+        c.setStrokeColorRGB(0.1, 0.8, 0.1)  # Vert par défaut
+    
+    # Logo
+    image_path = None
+    if etablissement and etablissement.logo:
+        image_path = etablissement.logo.path
+    else:
+        image_path = finders.find('dist/img/logo.jpg')
+    
+    c.drawImage(image_path, 2.6*inch, 8.3*inch, width=100, height=120)
+    
+    c.setFillColorRGB(0, 0, 0)  # Couleur de la police
+    republique = etablissement.republique if etablissement else 'REPUBLIQUE TOGOLAISE'
+    c.drawString(4.7*inch, 9.5*inch, republique)
+    
+    devise = etablissement.devise if etablissement else 'Travail - Liberté - Patrie'
+    c.drawString(4.8*inch, 9.3*inch, devise)
+
+    c.line(6.1*inch, 9.2*inch, 5.1*inch, 9.2*inch)
+
+    # Date actuelle
+    dt = date.today().strftime("%d-%b-%Y")
+    
+    c.setFont("Helvetica", 8)
+    c.setFillColorRGB(1, 0, 0)  # Couleur de la police rouge
+    
+    # Email depuis la base
+    email = etablissement.email if etablissement else "mangamanawezou@gmail.com"
+    c.drawString(0, -0.9*inch, u"\u00A9" + f" {email}")
+    
+    # Filigrane - uniquement si activé dans les paramètres
+    if parametres and parametres.filigrane_active:
+        c.rotate(45)
+        c.setFillColorCMYK(0, 0, 0, 0.08)  # Couleur de la police
+        c.setFont("Helvetica", 100)
+        filigrane = etablissement.texte_filigrane if etablissement else "LYWARA"
+        c.drawString(2*inch, 1*inch, filigrane)
+        c.rotate(-45)
+
+    return c
+
+
+def my_temp(c, parametre_id=None, custom_data=None):
+    """
+    Version de my_temp() qui utilise les données de la base mais respecte exactement
+    la structure de l'original
+    """
+    # Récupérer l'établissement
+    etablissement = Etablissement.objects.first()
+    
+    # Utilisation du format A4
+    width, height = A4
+    
+    # Image d'arrière-plan
+    # background_image_path = None
+    # if etablissement and etablissement.background_image:
+    #     background_image_path = etablissement.background_image.path
+    # else:
+    #     background_image_path = finders.find('dist/img/logo.jpg')
+
+    background_image_path = finders.find('dist/img/logo.jpg')
+    
+    background_image = ImageReader(background_image_path)
+    c.drawImage(background_image, 0, 0, width=width, height=height, preserveAspectRatio=True)
+    
+    # Rectangle semi-transparent
+    c.setFillColorRGB(1, 1, 1)
+    opacite = getattr(etablissement, 'opacite_background', 0.9) if etablissement else 0.9
+    c.setFillAlpha(opacite)
+    c.rect(0, 0, width, height, fill=1, stroke=0)
+
+    # Translation inch, inch - TOUJOURS appliquée
+    c.translate(inch, inch)
+    
+    # Récupération des valeurs avec fallback aux valeurs d'origine
+    ministere = getattr(etablissement, 'ministere', "MINISTERE DE L'EDUCTION NATIONALE")
+    direction = getattr(etablissement, 'direction_regionale', "DIRECTION REGIONALE DE L'EDUCATION, CENTRALE")
+    inspection = getattr(etablissement, 'inspection', "INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA")
+    nom_etablissement = getattr(etablissement, 'nom_etablissement', "LYCÉE DE BLITTA")
+    republique = getattr(etablissement, 'republique', 'REPUBLIQUE TOGOLAISE')
+    devise = getattr(etablissement, 'devise', 'Travail - Liberté - Patrie')
+    email = getattr(etablissement, 'email', 'mangamanawezou@gmail.com')
+    filigrane = getattr(etablissement, 'texte_filigrane', 'LYWARA')
+    
+    # Police et couleurs - identique à l'original
+    c.setFont("Helvetica-Bold", 12)
+    c.setFillColorRGB(0, 0, 0)
+    c.drawString(-50, 9.5*inch, ministere)
+    
+    c.setFont("Helvetica-Bold", 8)
+    c.line(0.3*inch, 9.4*inch, 1.5*inch, 9.4*inch)
+    c.drawString(-50, 9.2*inch, direction)
+    
+    c.line(0.3*inch, 9.1*inch, 1.5*inch, 9.1*inch)
+
+    c.setFont("Helvetica", 6)
+    c.drawString(-50, 8.9*inch, inspection)
+    c.line(0.3*inch, 8.7*inch, 1.5*inch, 8.7*inch)
+
+    c.setFont("Helvetica-Bold", 13)
+    c.drawString(-5, 8.5*inch, nom_etablissement)
+    
+    # Couleur du trait
+    if etablissement and etablissement.couleur_principale:
+        color_hex = etablissement.couleur_principale.lstrip('#')
+        color_rgb = tuple(int(color_hex[i:i+2], 16)/255 for i in (0, 2, 4))
+        c.setStrokeColorRGB(*color_rgb)
+    else:
+        c.setStrokeColorRGB(0.1, 0.8, 0.1)
+    
+    # Logo (image_path, 2.6*inch, 8.3*inch, width=100, height=120)
+    # logo_path = None
+    # if etablissement and etablissement.logo:
+    #     logo_path = etablissement.logo.path
+    # else:
+    #     logo_path = finders.find('dist/img/logo.jpg')
+
+    logo_path = finders.find('dist/img/logo.jpg')
+    
+    c.drawImage(logo_path, 2.9*inch, 8.3*inch, width=100, height=120)
+    
+    c.setFillColorRGB(0, 0, 0)
+    c.drawString(4.7*inch, 9.5*inch, republique)
+    c.drawString(4.8*inch, 9.3*inch, devise)
+    c.line(6.1*inch, 9.2*inch, 5.1*inch, 9.2*inch)
+
+    # Date - vous pouvez la personnaliser via custom_data si besoin
+    if custom_data and 'date' in custom_data:
+        dt = custom_data['date']
+    else:
+        dt = date.today().strftime("%d-%b-%Y")
+    
+    c.setFont("Helvetica", 8)
+    c.setFillColorRGB(1, 0, 0)
+    c.drawString(0, -0.9*inch, u"\u00A9" + f" {email}")
+    
+    # Filigrane - vérifier si activé
+    show_filigrane = True
+    if parametre_id:
+        try:
+            parametres = ParametreDocument.objects.get(id=parametre_id)
+            show_filigrane = parametres.filigrane_active
+        except ParametreDocument.DoesNotExist:
+            pass
+    
+    if show_filigrane:
+        c.rotate(45)
+        c.setFillColorCMYK(0, 0, 0, 0.08)
+        c.setFont("Helvetica", 100)
+        c.drawString(2*inch, 1*inch, filigrane)
+        c.rotate(-45)
+
+    return c
+
+
+
+def my_temp2(c):
     # Utilisation du format A4
     width, height = A4
     
@@ -3432,11 +5973,11 @@ def my_temp(c):
 
     c.translate(inch, inch)
     # Définir une police de grande taille
-    c.setFont("Helvetica", 6)
+    c.setFont("Helvetica-Bold", 12)
 
     c.setFillColorRGB(0, 0, 0)     
     # Texte et autres éléments
-    c.drawString(-50, 9.5*inch, "MINISTERE DES ENSEIGNEMENTS PRIMAIRE, SECONDAIRE ET TECHNIQUE")
+    c.drawString(-50, 9.5*inch, "MINISTERE DE L'EDUCTION NATIONALE")
     
     c.setFont("Helvetica-Bold", 8)
     c.line(0.3*inch, 9.4*inch, 1.5*inch, 9.4*inch)
@@ -3450,8 +5991,8 @@ def my_temp(c):
 
     c.line(0.3*inch, 8.7*inch, 1.5*inch, 8.7*inch)
 
-    c.setFont("Helvetica-Bold", 12)
-    c.drawString(-5, 8.5*inch, "LYCÉE DE SOTOUBOUA")
+    c.setFont("Helvetica-Bold", 13)
+    c.drawString(-5, 8.5*inch, "LYCÉE DE BLITTA")
     
     # Choix des couleurs
     c.setStrokeColorRGB(0.1, 0.8, 0.1)
@@ -3460,7 +6001,7 @@ def my_temp(c):
     c.drawImage(image_path, 2.6*inch, 8.3*inch, width=100, height=120)
     
     c.setFillColorRGB(0, 0, 0)  # Couleur de la police
-    c.drawString(4.6*inch, 9.5*inch, 'REPUBLIQUE TOGOLAISE')
+    c.drawString(4.7*inch, 9.5*inch, 'REPUBLIQUE TOGOLAISE')
     c.drawString(4.8*inch, 9.3*inch, 'Travail - Liberté - Patrie')
 
     c.line(6.1*inch, 9.2*inch, 5.1*inch, 9.2*inch)
@@ -3474,10 +6015,44 @@ def my_temp(c):
     c.rotate(45)
     c.setFillColorCMYK(0, 0, 0, 0.08)  # Couleur de la police
     c.setFont("Helvetica", 100)
-    c.drawString(2*inch, 1*inch, "LYSOTO")
+    c.drawString(2*inch, 1*inch, "LYWARA")
     c.rotate(-45)
 
     return c
+
+
+def download_pdf_preview(request):
+    """Génère et télécharge un PDF avec les paramètres configurés"""
+    # Récupérer l'établissement
+    etablissement = Etablissement.objects.first()
+    
+    # Créer un buffer pour le PDF
+    buffer = BytesIO()
+    
+    # Créer le canvas PDF
+    c = canvas.Canvas(buffer, pagesize=A4)
+    
+    # Utiliser votre fonction my_temp avec les données de la base
+    if etablissement:
+        # Version avec données dynamiques
+        c = my_temp(c)
+    else:
+        # Version originale avec valeurs par défaut
+        c = my_temp2(c)
+    
+    # Finaliser le PDF
+    c.showPage()
+    c.save()
+    
+    # Récupérer le contenu du buffer
+    pdf = buffer.getvalue()
+    buffer.close()
+    
+    # Créer la réponse HTTP
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = 'attachment; filename="document_apercu.pdf"'
+    
+    return response
 
 #======================================
 def generate_student_card_pdf(request, student_id):
@@ -3583,7 +6158,7 @@ def generate_class_student_cards_pdf(request, classe_id):
         p.drawString(x_offset + 80, y_offset + card_height - 20, "REPUBLIQUE TOGOLAISE")
         p.setFillColorRGB(0, 0, 1)
         p.setFont("Helvetica-Bold", 11)
-        p.drawString(x_offset + 105, y_offset + card_height - 30, "Lycée de Sotouboua")
+        p.drawString(x_offset + 105, y_offset + card_height - 30, "Lycée de BLITTA")
         p.setFillColorRGB(1, 0, 0)
         p.setFont("Helvetica-Bold", 11.5)
         p.drawString(x_offset + 90, y_offset + card_height - 40, "Carte d' Identité Scolaire")
@@ -3736,9 +6311,13 @@ def generate_table_for_matiere_statistics(matiere, trimestre):
     #return table_data, table_style
     return table_data
 
+def safe_percentage(part, total):
+    return round((part / total) * 100, 2) if total > 0 else 0
+
+
 def statistique_classe_pdf(request, trimestre_id,classe_id):
     classe = get_object_or_404(Classes, pk=classe_id)
-    trimestre_selected = get_object_or_404(Periode, pk=classe_id)
+    trimestre_selected = get_object_or_404(Periode, pk=trimestre_id)
     annee_scolaire = SessionYearModel.get_current_session()
     eleves = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire)
     matieres = Matieres.objects.filter(classe_id=classe.id).order_by("matiere_name")
@@ -3776,8 +6355,6 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
     
     # Calculer les statistiques par semestre pour la classe
     moyennes_classe = Moyenne.objects.filter(eleve__classe_id=classe, periode=trimestre_selected)
-    moyenne_max = moyennes_classe.aggregate(Max('moyenne'))['moyenne__max']
-    moyenne_min = moyennes_classe.aggregate(Min('moyenne'))['moyenne__min']
     moyenne_generale = moyennes_classe.aggregate(Avg('moyenne'))['moyenne__avg']
     nombre_eleves_moyenne_sup_10 = moyennes_classe.filter(moyenne__gte=10).count()
     
@@ -3803,11 +6380,19 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
         total_femmes = total_femmes
     else:
         total_femmes = 1
-    pourcentage_moyenne_sup_10_hommes = (nombre_eleves_moyenne_sup_10_hommes / total_hommes) * 100
-    pourcentage_moyenne_sup_10_femmes = (nombre_eleves_moyenne_sup_10_femmes / total_femmes) * 100
-    
+    pourcentage_moyenne_sup_10_hommes = safe_percentage(
+        nombre_eleves_moyenne_sup_10_hommes, total_hommes
+    )
+
+    pourcentage_moyenne_sup_10_femmes = safe_percentage(
+        nombre_eleves_moyenne_sup_10_femmes, total_femmes
+    )
+
+    pourcentage_moyenne_sup_10 = safe_percentage(
+        nombre_eleves_moyenne_sup_10, total_eleves
+    )
         # Filtrer les élèves avec une moyenne semestrielle entre 9 et 10
-    eleves_notes_entre_9_et_10 = moyennes_classe.filter(moyenne__range=[9, 10])
+    eleves_notes_entre_9_et_10 = moyennes_classe.filter(moyenne__gte=9, moyenne__lt=10)
 
     # Comptez le nombre total d'élèves avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_9_et_10 = eleves_notes_entre_9_et_10.count()
@@ -3816,8 +6401,8 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
     pourcentage_notes_entre_9_et_10 = (nombre_eleves_notes_entre_9_et_10 / total_eleves) * 100
 
         # Filtrer les élèves par sexe ayant une moyenne semestrielle entre 9 et 10
-    eleves_notes_entre_9_et_10_hommes = eleves_hommes.filter(moyenne__range=[9, 10])
-    eleves_notes_entre_9_et_10_femmes = eleves_femmes.filter(moyenne__range=[9, 10])
+    eleves_notes_entre_9_et_10_hommes = eleves_hommes.filter(moyenne__gte=9, moyenne__lt=10)
+    eleves_notes_entre_9_et_10_femmes = eleves_femmes.filter(moyenne__gte=9, moyenne__lt=10)
 
     # Comptez le nombre d'élèves par sexe avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_9_et_10_hommes = eleves_notes_entre_9_et_10_hommes.count()
@@ -3831,7 +6416,7 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
         pourcentage_notes_entre_9_et_10_femmes = 0
         
         # Filtrer les élèves avec une moyenne semestrielle entre 8 et 9
-    eleves_notes_entre_8_et_9 = moyennes_classe.filter(moyenne__range=[8, 9])
+    eleves_notes_entre_8_et_9 = moyennes_classe.filter(moyenne__gte=8, moyenne__lt=9)
 
     # Comptez le nombre total d'élèves avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_8_et_9 = eleves_notes_entre_8_et_9.count()
@@ -3840,8 +6425,8 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
     pourcentage_notes_entre_8_et_9 = (nombre_eleves_notes_entre_8_et_9 / total_eleves) * 100
 
         # Filtrer les élèves par sexe ayant une moyenne semestrielle entre 9 et 10
-    eleves_notes_entre_8_et_9_hommes = eleves_hommes.filter(moyenne__range=[8, 9])
-    eleves_notes_entre_8_et_9_femmes = eleves_femmes.filter(moyenne__range=[8, 9])
+    eleves_notes_entre_8_et_9_hommes = eleves_hommes.filter(moyenne__gte=8, moyenne__lt=9)
+    eleves_notes_entre_8_et_9_femmes = eleves_femmes.filter(moyenne__gte=8, moyenne__lt=9)
 
     # Comptez le nombre d'élèves par sexe avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_8_et_9_hommes = eleves_notes_entre_8_et_9_hommes.count()
@@ -3855,7 +6440,7 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
         pourcentage_notes_entre_8_et_9_femmes = 0
         
         # Filtrer les élèves avec une moyenne semestrielle entre 7 et 8
-    eleves_notes_entre_7_et_8 = moyennes_classe.filter(moyenne__range=[7, 8])
+    eleves_notes_entre_7_et_8 = moyennes_classe.filter(moyenne__gte=7, moyenne__lt=8)
 
     # Comptez le nombre total d'élèves avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_7_et_8 = eleves_notes_entre_7_et_8.count()
@@ -3864,8 +6449,8 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
     pourcentage_notes_entre_7_et_8 = (nombre_eleves_notes_entre_7_et_8 / total_eleves) * 100
 
         # Filtrer les élèves par sexe ayant une moyenne semestrielle entre 9 et 10
-    eleves_notes_entre_7_et_8_hommes = eleves_hommes.filter(moyenne__range=[7, 8])
-    eleves_notes_entre_7_et_8_femmes = eleves_femmes.filter(moyenne__range=[7, 8])
+    eleves_notes_entre_7_et_8_hommes = eleves_hommes.filter(moyenne__gte=7, moyenne__lt=8)
+    eleves_notes_entre_7_et_8_femmes = eleves_femmes.filter(moyenne__gte=7, moyenne__lt=8)
 
     # Comptez le nombre d'élèves par sexe avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_7_et_8_hommes = eleves_notes_entre_7_et_8_hommes.count()
@@ -3879,7 +6464,7 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
         pourcentage_notes_entre_7_et_8_femmes = 0
         
         # Filtrer les élèves avec une moyenne semestrielle entre 6 et 7
-    eleves_notes_entre_6_et_7 = moyennes_classe.filter(moyenne__range=[6, 7])
+    eleves_notes_entre_6_et_7 = moyennes_classe.filter(moyenne__gte=6, moyenne__lt=7)
 
     # Comptez le nombre total d'élèves avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_6_et_7 = eleves_notes_entre_6_et_7.count()
@@ -3888,8 +6473,8 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
     pourcentage_notes_entre_6_et_7 = (nombre_eleves_notes_entre_6_et_7 / total_eleves) * 100
 
         # Filtrer les élèves par sexe ayant une moyenne semestrielle entre 9 et 10
-    eleves_notes_entre_6_et_7_hommes = eleves_hommes.filter(moyenne__range=[6, 7])
-    eleves_notes_entre_6_et_7_femmes = eleves_femmes.filter(moyenne__range=[6, 7])
+    eleves_notes_entre_6_et_7_hommes = eleves_hommes.filter(moyenne__gte=6, moyenne__lt=7)
+    eleves_notes_entre_6_et_7_femmes = eleves_femmes.filter(moyenne__gte=6, moyenne__lt=7)
 
     # Comptez le nombre d'élèves par sexe avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_6_et_7_hommes = eleves_notes_entre_6_et_7_hommes.count()
@@ -3903,7 +6488,7 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
         pourcentage_notes_entre_6_et_7_femmes = 0
         
         # Filtrer les élèves avec une moyenne semestrielle entre 0 et 6
-    eleves_notes_entre_0_et_6 = moyennes_classe.filter(moyenne__range=[0, 6])
+    eleves_notes_entre_0_et_6 = moyennes_classe.filter(moyenne__gte=0, moyenne__lt=6)
 
     # Comptez le nombre total d'élèves avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_0_et_6 = eleves_notes_entre_0_et_6.count()
@@ -3912,8 +6497,8 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
     pourcentage_notes_entre_0_et_6 = (nombre_eleves_notes_entre_0_et_6 / total_eleves) * 100
 
         # Filtrer les élèves par sexe ayant une moyenne semestrielle entre 9 et 10
-    eleves_notes_entre_0_et_6_hommes = eleves_hommes.filter(moyenne__range=[0, 6])
-    eleves_notes_entre_0_et_6_femmes = eleves_femmes.filter(moyenne__range=[0, 6])
+    eleves_notes_entre_0_et_6_hommes = eleves_hommes.filter(moyenne__gte=0, moyenne__lt=6)
+    eleves_notes_entre_0_et_6_femmes = eleves_femmes.filter(moyenne__gte=0, moyenne__lt=6)
 
     # Comptez le nombre d'élèves par sexe avec une moyenne semestrielle entre 9 et 10
     nombre_eleves_notes_entre_0_et_6_hommes = eleves_notes_entre_0_et_6_hommes.count()
@@ -3927,8 +6512,6 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
         pourcentage_notes_entre_0_et_6_femmes = 0
 
     
-   
-    eleves_classe = classe.students.all()
 
            
     # Récupérer les informations sur les classes avec le décompte des élèves
@@ -3952,9 +6535,6 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
     doc = SimpleDocTemplate(buffer, pagesize=landscape(letter), topMargin=20, bottomMargin=20)
 
    
-
-    
-    # ... (votre code existant)
     table_data = []
     intervalle_notes = ["[10; 20]", "[9; 10[", "[8; 9[", "[7; 8[", "[6; 7[", "[0; 6["]
 
@@ -4007,7 +6587,7 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
 
     heading_style = getSampleStyleSheet()['Heading1']
     heading_style.alignment = 1  # 0=Left, 1=Center, 2=Right
-    elements.append(Paragraph("LYCÉE DE SOTOUBOUA", heading_style))
+    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
     title_style = getSampleStyleSheet()['Heading2']
     title_style.alignment = 1
     elements.append(Paragraph(f"STATISTIQUE de la classe de  {classe.classe_name} du {trimestre_nom}", title_style))
@@ -4079,9 +6659,11 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
     return response
 
 
+
+
 def generate_graphique_pdf(request, trimestre_id, classe_id):
     classe = get_object_or_404(Classes, pk=classe_id)
-    trimestre_selected = get_object_or_404(Periode, pk=classe_id)
+    trimestre_selected = get_object_or_404(Periode, pk=trimestre_id)
     annee_scolaire = SessionYearModel.get_current_session()
     eleves = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire)
     matieres = Matieres.objects.filter(classe_id=classe.id).order_by("matiere_name")
@@ -4142,7 +6724,7 @@ def generate_graphique_pdf(request, trimestre_id, classe_id):
 
     # ... (copiez le reste de votre logique de récupération des données)
 
-    # template = get_template("Gestbull/show-classe-statistiques.html")
+    # template = get_template("hod_template/show-classe-statistiques.html")
     # context = {'classe': classe, 'eleves': eleves, 'matieres': matieres, 'trimestre': trimestre_selected, 'chart_data': data}
 
     # html = template.render(context)
@@ -4172,6 +6754,8 @@ def generate_graphique_pdf(request, trimestre_id, classe_id):
     response = HttpResponse(pdf, content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="statistiques_{classe.classe_name}.pdf"'
     return response
+
+
 
 def create_chart(labels, values, title):
     positions = range(len(labels))
@@ -4210,3 +6794,1105 @@ def create_dual_chart(labels, values_m, values_f, title):
     plt.close()
     return chart_buffer
 
+
+# views.py - Ajoutez ces nouvelles vues
+
+def selection_statistiques(request):
+    """Vue pour sélectionner la classe et le trimestre"""
+    annee_scolaire = SessionYearModel.get_current_session()
+    classes = Classes.objects.all()
+    trimestres = Periode.objects.filter(annee_scolaire=annee_scolaire)
+    
+    context = {
+        'classes': classes,
+        'trimestres': trimestres,
+    }
+    return render(request, 'hod_template/selection_statistiques.html', context)
+
+def statistiques_classe_html(request, classe_id, trimestre_id):
+    """Vue pour afficher les statistiques d'une classe au format HTML"""
+    classe = get_object_or_404(Classes, pk=classe_id)
+    trimestre_selected = get_object_or_404(Periode, pk=trimestre_id)
+    annee_scolaire = SessionYearModel.get_current_session()
+    eleves = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire)
+    matieres = Matieres.objects.filter(classe_id=classe.id).order_by("matiere_name")
+    
+    # Récupérer les moyennes et les rangs pour chaque élève
+    for eleve in eleves:
+        moyenne_trimestre_obj = Moyenne.objects.filter(
+            eleve=eleve,
+            periode=trimestre_selected
+        ).first()
+        if moyenne_trimestre_obj:
+            eleve.moyenne_trimestre = moyenne_trimestre_obj.moyenne
+            eleve.rang_trimestre = moyenne_trimestre_obj.rang
+        else:
+            eleve.moyenne_trimestre = None
+            eleve.rang_trimestre = None
+            
+        # Annotation des élèves avec les moyennes des matières
+        eleve.moyennes_matieres = [
+            eleve.rangs_matiere.filter(matiere=matiere, periode=trimestre_selected).first()
+            for matiere in matieres
+        ]
+    
+    # Trier les élèves par rang
+    eleves = sorted(eleves, key=lambda e: e.rang_trimestre if e.rang_trimestre is not None else float('inf'))
+    
+    # Calculer les statistiques générales de la classe
+    moyennes_classe = Moyenne.objects.filter(eleve__classe_id=classe, periode=trimestre_selected)
+    total_eleves = moyennes_classe.count()
+    
+    if total_eleves > 0:
+        moyenne_generale = moyennes_classe.aggregate(Avg('moyenne'))['moyenne__avg'] or 0
+        nombre_eleves_moyenne_sup_10 = moyennes_classe.filter(moyenne__gte=10).count()
+        
+        # Statistiques par sexe
+        eleves_hommes = moyennes_classe.filter(eleve__gender='M')
+        eleves_femmes = moyennes_classe.filter(eleve__gender='F')
+        
+        total_hommes = eleves_hommes.count()
+        total_femmes = eleves_femmes.count()
+        
+        # Distribution des notes
+        intervalles = [
+            {'min': 0, 'max': 6, 'label': '[0-6['},
+            {'min': 6, 'max': 8, 'label': '[6-8['},
+            {'min': 8, 'max': 10, 'label': '[8-10['},
+            {'min': 10, 'max': 12, 'label': '[10-12['},
+            {'min': 12, 'max': 14, 'label': '[12-14['},
+            {'min': 14, 'max': 16, 'label': '[14-16['},
+            {'min': 16, 'max': 18, 'label': '[16-18['},
+            {'min': 18, 'max': 20, 'label': '[18-20]'},
+        ]
+        
+        distribution = []
+        for intervalle in intervalles:
+            # 1. On prépare les filtres de base
+            filtres = {'moyenne__gte': intervalle['min']}
+            
+            # 2. On choisit dynamiquement le filtre de fin (strictement inférieur ou inférieur ou égal)
+            if intervalle['max'] < 20:
+                filtres['moyenne__lt'] = intervalle['max']
+            else:
+                filtres['moyenne__lte'] = 20
+                
+            # 3. On applique les filtres avec **
+            count = moyennes_classe.filter(**filtres).count()
+            
+            distribution.append({
+                'label': intervalle['label'],
+                'count': count,
+                'percentage': (count / total_eleves * 100) if total_eleves > 0 else 0
+            })
+        
+        # Statistiques par matière
+        stats_matieres = []
+        for matiere in matieres:
+            stats = generate_statistics_for_matiere(matiere, trimestre_selected)
+            if stats:
+                stats['matiere'] = matiere
+                stats_matieres.append(stats)
+        
+        context = {
+            'classe': classe,
+            'trimestre': trimestre_selected,
+            'trimestre_nom': trimestre_selected.periode_name,
+            'annee_scolaire': annee_scolaire,
+            'eleves': eleves,
+            'matieres': matieres,
+            'total_eleves': total_eleves,
+            'moyenne_generale': moyenne_generale,
+            'nombre_eleves_moyenne_sup_10': nombre_eleves_moyenne_sup_10,
+            'pourcentage_reussite': (nombre_eleves_moyenne_sup_10 / total_eleves * 100) if total_eleves > 0 else 0,
+            'total_hommes': total_hommes,
+            'total_femmes': total_femmes,
+            'distribution': distribution,
+            'stats_matieres': stats_matieres,
+            'current_year': datetime.now().year,
+        }
+    else:
+        context = {
+            'classe': classe,
+            'trimestre': trimestre_selected,
+            'trimestre_nom': trimestre_selected.periode_name,
+            'annee_scolaire': annee_scolaire,
+            'total_eleves': 0,
+            'error_message': "Aucune note enregistrée pour ce trimestre",
+        }
+    
+    return render(request, 'hod_template/statistiques_classe.html', context)
+
+def telecharger_statistiques_pdf(request, classe_id, trimestre_id):
+    """Télécharger les statistiques au format PDF"""
+    return statistique_classe_pdf(request, trimestre_id, classe_id)
+
+
+# Dans views.py, ajoutez cette fonction de redirection
+def afficher_statistiques(request):
+    """Redirige vers la page des statistiques après sélection"""
+    classe_id = request.GET.get('classe_id')
+    trimestre_id = request.GET.get('trimestre_id')
+    
+    if classe_id and trimestre_id:
+        return redirect('statistiques_classe', classe_id=classe_id, trimestre_id=trimestre_id)
+    else:
+        return redirect('selection_statistiques')
+
+
+# views.py - Ajoutez ces nouvelles vues
+
+def selection_multiclasses(request):
+    """Vue pour sélectionner plusieurs classes et un trimestre"""
+    annee_scolaire = SessionYearModel.get_current_session()
+    classes = Classes.objects.all()
+    trimestres = Periode.objects.filter(annee_scolaire=annee_scolaire)
+    
+    context = {
+        'classes': classes,
+        'trimestres': trimestres,
+    }
+    return render(request, 'hod_template/selection_multiclasses.html', context)
+
+def statistiques_multiclasses_html(request):
+    """Vue pour afficher les statistiques de plusieurs classes fusionnées"""
+    classe_ids = request.GET.getlist('classe_ids')
+    trimestre_id = request.GET.get('trimestre_id')
+    
+    if not classe_ids or not trimestre_id:
+        return redirect('selection_multiclasses')
+    
+    trimestre_selected = get_object_or_404(Periode, pk=trimestre_id)
+    annee_scolaire = SessionYearModel.get_current_session()
+    
+    # Récupérer toutes les classes sélectionnées
+    classes = Classes.objects.filter(id__in=classe_ids)
+    classes_noms = ", ".join([classe.classe_name for classe in classes])
+    
+    # Récupérer tous les élèves des classes sélectionnées
+    eleves = Students.objects.filter(
+        classe_id__in=classe_ids, 
+        annee_scolaire=annee_scolaire
+    )
+    
+    # Récupérer toutes les matières des classes sélectionnées
+    matieres = Matieres.objects.filter(classe_id__in=classe_ids).distinct().order_by("matiere_name")
+    
+    # Récupérer les moyennes et les rangs pour chaque élève
+    for eleve in eleves:
+        moyenne_trimestre_obj = Moyenne.objects.filter(
+            eleve=eleve,
+            periode=trimestre_selected
+        ).first()
+        if moyenne_trimestre_obj:
+            eleve.moyenne_trimestre = moyenne_trimestre_obj.moyenne
+            eleve.rang_trimestre = moyenne_trimestre_obj.rang
+        else:
+            eleve.moyenne_trimestre = None
+            eleve.rang_trimestre = None
+            
+        # Annotation des élèves avec les moyennes des matières
+        eleve.moyennes_matieres = [
+            eleve.rangs_matiere.filter(matiere=matiere, periode=trimestre_selected).first()
+            for matiere in matieres
+        ]
+    
+    # Filtrer les élèves qui ont une moyenne (ceux qui ont des notes)
+    eleves_avec_moyenne = [e for e in eleves if e.moyenne_trimestre is not None]
+    
+    # Trier les élèves par rang (si disponible) ou par moyenne
+    if eleves_avec_moyenne:
+        eleves_avec_moyenne = sorted(
+            eleves_avec_moyenne, 
+            key=lambda e: e.rang_trimestre if e.rang_trimestre is not None else float('inf')
+        )
+    
+    # Calculer les statistiques générales pour le groupe
+    total_eleves = len(eleves_avec_moyenne)
+    
+    if total_eleves > 0:
+        # Calculer la moyenne générale du groupe
+        moyennes_list = [e.moyenne_trimestre for e in eleves_avec_moyenne if e.moyenne_trimestre is not None]
+        moyenne_generale = sum(moyennes_list) / len(moyennes_list) if moyennes_list else 0
+        
+        # Nombre d'élèves avec moyenne >= 10
+        nombre_eleves_moyenne_sup_10 = len([e for e in eleves_avec_moyenne if e.moyenne_trimestre >= 10])
+        
+        # Statistiques par sexe
+        eleves_hommes = [e for e in eleves_avec_moyenne if e.gender == 'M']
+        eleves_femmes = [e for e in eleves_avec_moyenne if e.gender == 'F']
+        
+        total_hommes = len(eleves_hommes)
+        total_femmes = len(eleves_femmes)
+        
+        # Distribution des notes
+        intervalles = [
+            {'min': 0, 'max': 6, 'label': '[0-6['},
+            {'min': 6, 'max': 8, 'label': '[6-8['},
+            {'min': 8, 'max': 10, 'label': '[8-10['},
+            {'min': 10, 'max': 12, 'label': '[10-12['},
+            {'min': 12, 'max': 14, 'label': '[12-14['},
+            {'min': 14, 'max': 16, 'label': '[14-16['},
+            {'min': 16, 'max': 18, 'label': '[16-18['},
+            {'min': 18, 'max': 20, 'label': '[18-20]'},
+        ]
+        
+        distribution = []
+        for intervalle in intervalles:
+            if intervalle['max'] == 20:
+                count = len([e for e in eleves_avec_moyenne if e.moyenne_trimestre >= intervalle['min'] and e.moyenne_trimestre <= intervalle['max']])
+            else:
+                count = len([e for e in eleves_avec_moyenne if e.moyenne_trimestre >= intervalle['min'] and e.moyenne_trimestre < intervalle['max']])
+            distribution.append({
+                'label': intervalle['label'],
+                'count': count,
+                'percentage': (count / total_eleves * 100) if total_eleves > 0 else 0
+            })
+        
+        # Statistiques par matière pour le groupe
+        stats_matieres = []
+        for matiere in matieres:
+            # Récupérer les notes de tous les élèves du groupe pour cette matière
+            notes_matiere = Note.objects.filter(
+                matiere=matiere,
+                trimestre=trimestre_selected,
+                eleve__in=eleves
+            )
+            
+            if notes_matiere.exists():
+                effectif_classe = notes_matiere.count()
+                note_minimale = notes_matiere.aggregate(Min('moyenne_matiere'))['moyenne_matiere__min']
+                moyenne_classe = notes_matiere.aggregate(Avg('moyenne_matiere'))['moyenne_matiere__avg']
+                note_maximale = notes_matiere.aggregate(Max('moyenne_matiere'))['moyenne_matiere__max']
+                nombre_eleves_moyenne_sup_10 = notes_matiere.filter(moyenne_matiere__gte=10).count()
+                
+                # Calcul des intervalles
+                intervalles_count = [
+                    notes_matiere.filter(moyenne_matiere__gte=0, moyenne_matiere__lt=6).count(),
+                    notes_matiere.filter(moyenne_matiere__gte=6, moyenne_matiere__lt=10).count(),
+                    notes_matiere.filter(moyenne_matiere__gte=10, moyenne_matiere__lt=15).count(),
+                    notes_matiere.filter(moyenne_matiere__range=(15, 20)).count()
+                ]
+                
+                pourcentages = [count / effectif_classe * 100 for count in intervalles_count]
+                pourcentage_moyenne = (nombre_eleves_moyenne_sup_10 / effectif_classe) * 100
+                
+                stats_matieres.append({
+                    'matiere': matiere,
+                    'effectif_classe': effectif_classe,
+                    'note_minimale': note_minimale,
+                    'note_maximale': note_maximale,
+                    'nombre_eleves_moyenne_sup_10': nombre_eleves_moyenne_sup_10,
+                    'pourcentage_moyenne': pourcentage_moyenne,
+                    'moyenne_classe': moyenne_classe,
+                    'intervalles_count': intervalles_count,
+                    'pourcentages': pourcentages
+                })
+        
+        context = {
+            'classes': classes,
+            'classes_noms': classes_noms,
+            'trimestre': trimestre_selected,
+            'trimestre_nom': trimestre_selected.periode_name,
+            'annee_scolaire': annee_scolaire,
+            'eleves': eleves_avec_moyenne,
+            'matieres': matieres,
+            'total_eleves': total_eleves,
+            'moyenne_generale': moyenne_generale,
+            'nombre_eleves_moyenne_sup_10': nombre_eleves_moyenne_sup_10,
+            'pourcentage_reussite': (nombre_eleves_moyenne_sup_10 / total_eleves * 100) if total_eleves > 0 else 0,
+            'total_hommes': total_hommes,
+            'total_femmes': total_femmes,
+            'distribution': distribution,
+            'stats_matieres': stats_matieres,
+            'current_year': datetime.now().year,
+        }
+    else:
+        context = {
+            'classes': classes,
+            'classes_noms': classes_noms,
+            'trimestre': trimestre_selected,
+            'trimestre_nom': trimestre_selected.periode_name,
+            'annee_scolaire': annee_scolaire,
+            'total_eleves': 0,
+            'error_message': "Aucune note enregistrée pour ce trimestre dans les classes sélectionnées",
+        }
+    
+    return render(request, 'hod_template/statistiques_multiclasses.html', context)
+
+# views.py - Ajoutez cette fonction pour le PDF multi-classes
+
+def statistiques_multiclasses_pdf(request):
+    """Générer un PDF avec les statistiques de plusieurs classes fusionnées"""
+    classe_ids = request.GET.getlist('classe_ids')
+    trimestre_id = request.GET.get('trimestre_id')
+    
+    if not classe_ids or not trimestre_id:
+        return redirect('selection_multiclasses')
+    
+    trimestre_selected = get_object_or_404(Periode, pk=trimestre_id)
+    annee_scolaire = SessionYearModel.get_current_session()
+    
+    # Récupérer toutes les classes sélectionnées
+    classes = Classes.objects.filter(id__in=classe_ids)
+    classes_noms = ", ".join([classe.classe_name for classe in classes])
+    
+    # Récupérer tous les élèves des classes sélectionnées
+    eleves = Students.objects.filter(
+        classe_id__in=classe_ids, 
+        annee_scolaire=annee_scolaire
+    )
+    
+    # Récupérer toutes les matières
+    matieres = Matieres.objects.filter(classe_id__in=classe_ids).distinct().order_by("matiere_name")
+    
+    # Récupérer les moyennes pour chaque élève
+    for eleve in eleves:
+        moyenne_trimestre_obj = Moyenne.objects.filter(
+            eleve=eleve,
+            periode=trimestre_selected
+        ).first()
+        if moyenne_trimestre_obj:
+            eleve.moyenne_trimestre = moyenne_trimestre_obj.moyenne
+            eleve.rang_trimestre = moyenne_trimestre_obj.rang
+        else:
+            eleve.moyenne_trimestre = None
+            eleve.rang_trimestre = None
+    
+    # Filtrer les élèves avec moyenne
+    eleves_avec_moyenne = [e for e in eleves if e.moyenne_trimestre is not None]
+    total_eleves = len(eleves_avec_moyenne)
+    
+    # Calculer les statistiques générales
+    if total_eleves > 0:
+        moyennes_list = [e.moyenne_trimestre for e in eleves_avec_moyenne if e.moyenne_trimestre is not None]
+        moyenne_generale = sum(moyennes_list) / len(moyennes_list) if moyennes_list else 0
+        nombre_eleves_moyenne_sup_10 = len([e for e in eleves_avec_moyenne if e.moyenne_trimestre >= 10])
+        
+        # Statistiques par sexe
+        eleves_hommes = [e for e in eleves_avec_moyenne if e.gender == 'M']
+        eleves_femmes = [e for e in eleves_avec_moyenne if e.gender == 'F']
+        
+        total_hommes = len(eleves_hommes)
+        total_femmes = len(eleves_femmes)
+        
+        # Distribution des notes
+        intervalles = [
+            {"min": 0, "max": 6, "label": "[0-6["},
+            {"min": 6, "max": 8, "label": "[6-8["},
+            {"min": 8, "max": 10, "label": "[8-10["},
+            {"min": 10, "max": 12, "label": "[10-12["},
+            {"min": 12, "max": 14, "label": "[12-14["},
+            {"min": 14, "max": 16, "label": "[14-16["},
+            {"min": 16, "max": 18, "label": "[16-18["},
+            {"min": 18, "max": 20, "label": "[18-20]"},
+        ]
+        
+        # Calcul pour chaque intervalle
+        intervalle_data = []
+        for intervalle in intervalles:
+            if intervalle["max"] == 20:
+                count = len([e for e in eleves_avec_moyenne if e.moyenne_trimestre >= intervalle["min"] and e.moyenne_trimestre <= intervalle["max"]])
+            else:
+                count = len([e for e in eleves_avec_moyenne if e.moyenne_trimestre >= intervalle["min"] and e.moyenne_trimestre < intervalle["max"]])
+            
+            # Par sexe
+            count_hommes = len([e for e in eleves_hommes if e.moyenne_trimestre >= intervalle["min"] and e.moyenne_trimestre < intervalle["max"]]) if intervalle["max"] != 20 else len([e for e in eleves_hommes if e.moyenne_trimestre >= intervalle["min"] and e.moyenne_trimestre <= intervalle["max"]])
+            count_femmes = len([e for e in eleves_femmes if e.moyenne_trimestre >= intervalle["min"] and e.moyenne_trimestre < intervalle["max"]]) if intervalle["max"] != 20 else len([e for e in eleves_femmes if e.moyenne_trimestre >= intervalle["min"] and e.moyenne_trimestre <= intervalle["max"]])
+            
+            intervalle_data.append({
+                'label': intervalle['label'],
+                'count': count,
+                'percentage': (count / total_eleves * 100) if total_eleves > 0 else 0,
+                'count_hommes': count_hommes,
+                'percentage_hommes': (count_hommes / total_hommes * 100) if total_hommes > 0 else 0,
+                'count_femmes': count_femmes,
+                'percentage_femmes': (count_femmes / total_femmes * 100) if total_femmes > 0 else 0,
+            })
+        
+        # Statistiques par matière
+        stats_matieres = []
+        for matiere in matieres:
+            notes_matiere = Note.objects.filter(
+                matiere=matiere,
+                trimestre=trimestre_selected,
+                eleve__in=eleves
+            )
+            
+            if notes_matiere.exists():
+                effectif = notes_matiere.count()
+                stats_matieres.append({
+                    'matiere': matiere.matiere_name,
+                    'effectif': effectif,
+                    'moyenne': notes_matiere.aggregate(Avg('moyenne_matiere'))['moyenne_matiere__avg'] or 0,
+                    'min': notes_matiere.aggregate(Min('moyenne_matiere'))['moyenne_matiere__min'] or 0,
+                    'max': notes_matiere.aggregate(Max('moyenne_matiere'))['moyenne_matiere__max'] or 0,
+                    'reussite': notes_matiere.filter(moyenne_matiere__gte=10).count(),
+                    'pourcentage_reussite': (notes_matiere.filter(moyenne_matiere__gte=10).count() / effectif * 100) if effectif > 0 else 0,
+                    'intervalles': [
+                        notes_matiere.filter(moyenne_matiere__gte=0, moyenne_matiere__lt=6).count(),
+                        notes_matiere.filter(moyenne_matiere__gte=6, moyenne_matiere__lt=10).count(),
+                        notes_matiere.filter(moyenne_matiere__gte=10, moyenne_matiere__lt=15).count(),
+                        notes_matiere.filter(moyenne_matiere__gte=15).count()
+                    ],
+                    'pourcentages': [
+                        (notes_matiere.filter(moyenne_matiere__gte=0, moyenne_matiere__lt=6).count() / effectif * 100) if effectif > 0 else 0,
+                        (notes_matiere.filter(moyenne_matiere__gte=6, moyenne_matiere__lt=10).count() / effectif * 100) if effectif > 0 else 0,
+                        (notes_matiere.filter(moyenne_matiere__gte=10, moyenne_matiere__lt=15).count() / effectif * 100) if effectif > 0 else 0,
+                        (notes_matiere.filter(moyenne_matiere__gte=15).count() / effectif * 100) if effectif > 0 else 0
+                    ]
+                })
+    
+    # Génération du PDF
+    buffer = BytesIO()
+    doc = SimpleDocTemplate(buffer, pagesize=landscape(letter), topMargin=20, bottomMargin=20)
+    elements = []
+    
+    # Styles
+    styles = getSampleStyleSheet()
+    heading_style = styles['Heading1']
+    heading_style.alignment = 1
+    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
+    
+    title_style = styles['Heading2']
+    title_style.alignment = 1
+    elements.append(Paragraph(f"STATISTIQUES GROUPÉES", title_style))
+    elements.append(Paragraph(f"Classes : {classes_noms}", title_style))
+    elements.append(Paragraph(f"Période : {trimestre_selected.periode_name} - Année scolaire : {annee_scolaire.nom}", title_style))
+    elements.append(Paragraph("", styles['Normal']))
+    
+    # Informations générales
+    info_style = styles['Heading3']
+    info_style.alignment = 0
+    elements.append(Paragraph(f"Effectif total : {total_eleves} élèves", info_style))
+    elements.append(Paragraph(f"Moyenne générale : {moyenne_generale:.2f}", info_style))
+    elements.append(Paragraph(f"Taux de réussite : {(nombre_eleves_moyenne_sup_10 / total_eleves * 100):.1f}%", info_style))
+    elements.append(Paragraph("", styles['Normal']))
+    
+    # Tableau de distribution
+    elements.append(Paragraph("Distribution des notes", styles['Heading2']))
+    
+    table_data = [['#', 'Intervalle', 'Nbre élèves', 'Pourcentage', 'Garçons', '% Garçons', 'Filles', '% Filles']]
+    for i, data in enumerate(intervalle_data, 1):
+        table_data.append([
+            str(i),
+            data['label'],
+            str(data['count']),
+            f"{data['percentage']:.1f}%",
+            str(data['count_hommes']),
+            f"{data['percentage_hommes']:.1f}%",
+            str(data['count_femmes']),
+            f"{data['percentage_femmes']:.1f}%"
+        ])
+    
+    table = Table(table_data, repeatRows=1)
+    table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.gray),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, 0), 11),
+        ('BOTTOMPADDING', (0, 0), (-1, 0), 6),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 9)
+    ]))
+    elements.append(table)
+    elements.append(Paragraph("", styles['Normal']))
+    
+    # Tableau par matière
+    elements.append(Paragraph("Statistiques par matière", styles['Heading2']))
+    
+    matiere_table_data = [['Matière', 'Effectif', 'Moyenne', 'Min', 'Max', 'Réussite', '% Réussite', '[0-6[', '%', '[6-10[', '%', '[10-15[', '%', '[15-20]', '%']]
+    
+    for stats in stats_matieres:
+        matiere_table_data.append([
+            stats['matiere'],
+            str(stats['effectif']),
+            f"{stats['moyenne']:.2f}",
+            f"{stats['min']:.2f}",
+            f"{stats['max']:.2f}",
+            str(stats['reussite']),
+            f"{stats['pourcentage_reussite']:.1f}%",
+            str(stats['intervalles'][0]),
+            f"{stats['pourcentages'][0]:.1f}%",
+            str(stats['intervalles'][1]),
+            f"{stats['pourcentages'][1]:.1f}%",
+            str(stats['intervalles'][2]),
+            f"{stats['pourcentages'][2]:.1f}%",
+            str(stats['intervalles'][3]),
+            f"{stats['pourcentages'][3]:.1f}%"
+        ])
+    
+    matiere_table = Table(matiere_table_data, repeatRows=1)
+    matiere_table.setStyle(TableStyle([
+        ('BACKGROUND', (0, 0), (-1, 0), colors.gray),
+        ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
+        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
+        ('FONTSIZE', (0, 0), (-1, 0), 10),
+        ('BOTTOMPADDING', (0, 0), (-1, 0), 6),
+        ('BACKGROUND', (0, 1), (-1, -1), colors.white),
+        ('GRID', (0, 0), (-1, -1), 1, colors.black),
+        ('FONTSIZE', (0, 0), (-1, -1), 8)
+    ]))
+    elements.append(matiere_table)
+    
+    # Construction du PDF
+    doc.build(elements)
+    
+    pdf = buffer.getvalue()
+    buffer.close()
+    
+    response = HttpResponse(pdf, content_type='application/pdf')
+    response['Content-Disposition'] = f'attachment; filename="Statistiques_groupes_{classes_noms}_{trimestre_selected.periode_name}.pdf"'
+    return response
+
+import os
+import zipfile
+import json
+from datetime import datetime
+from django.conf import settings
+from django.http import HttpResponse, JsonResponse, FileResponse
+from django.shortcuts import render, redirect, get_object_or_404
+from django.contrib import messages
+from django.db import transaction
+from django.core.files import File
+from io import BytesIO, StringIO
+import csv
+from django.db.models import Q, Count
+
+def promotion_dashboard(request):
+    """Tableau de bord des promotions"""
+    annees = SessionYearModel.objects.all().order_by('-session_start_year')
+    classes = Classes.objects.all()
+    current_year = SessionYearModel.get_current_session()
+    
+    # Statistiques
+    stats = {}
+    if current_year:
+        stats = {
+            'total_eleves': Students.objects.filter(annee_scolaire=current_year).count(),
+            'total_classes': Classes.objects.filter(students__annee_scolaire=current_year).distinct().count(),
+            'notes_count': Note.objects.filter(trimestre__annee_scolaire=current_year).count(),
+            'moyennes_count': Moyenne.objects.filter(periode__annee_scolaire=current_year).count(),
+        }
+    
+    context = {
+        'annees': annees,
+        'classes': classes,
+        'current_year': current_year,
+        'stats': stats,
+    }
+    return render(request, 'hod_template/promotion_dashboard.html', context)
+
+def promotion_planning_view(request):
+    """Planning des promotions par classe"""
+    current_year = SessionYearModel.get_current_session()
+    
+    if not current_year:
+        messages.error(request, "Aucune année scolaire en cours")
+        return redirect('promotion_dashboard')
+    
+    # Récupérer les classes avec leurs élèves
+    classes = Classes.objects.filter(
+        students__annee_scolaire=current_year
+    ).distinct().prefetch_related(
+        'students'
+    ).annotate(
+        nb_eleves=Count('students', filter=Q(students__annee_scolaire=current_year))
+    ).order_by('classe_name')
+    
+    # Récupérer toutes les classes disponibles pour la promotion
+    classes_disponibles = Classes.objects.all().order_by('classe_name')
+    
+    context = {
+        'current_year': current_year,
+        'classes': classes,
+        'classes_disponibles': classes_disponibles,
+    }
+    return render(request, 'hod_template/promotion_planning.html', context)
+
+def get_eleves_classe(request):
+    """API pour récupérer les élèves d'une classe"""
+    classe_id = request.GET.get('classe_id')
+    annee_id = request.GET.get('annee_id')
+    
+    if not classe_id or not annee_id:
+        return JsonResponse({'error': 'Paramètres manquants'}, status=400)
+    
+    classe = get_object_or_404(Classes, pk=classe_id)
+    annee = get_object_or_404(SessionYearModel, pk=annee_id)
+    
+    eleves = Students.objects.filter(
+        classe_id=classe,
+        annee_scolaire=annee
+    ).select_related('admin').order_by('admin__last_name', 'admin__first_name')
+    
+    eleves_data = []
+    for eleve in eleves:
+        eleves_data.append({
+            'id': eleve.id,
+            'nom': f"{eleve.admin.last_name} {eleve.admin.first_name}",
+            'matricule': eleve.numero_matricule,
+            'genre': eleve.gender,
+            'classe_actuelle': classe.classe_name,
+        })
+    
+    return JsonResponse({'eleves': eleves_data})
+
+def sauvegarder_promotion(request):
+    """Sauvegarde les choix de promotion"""
+    if request.method == 'POST':
+        try:
+            data = json.loads(request.body)
+            classe_id = data.get('classe_id')
+            annee_id = data.get('annee_id')
+            promotions = data.get('promotions', [])
+            
+            # Sauvegarder en session
+            request.session['promotions_temp'] = {
+                'classe_id': classe_id,
+                'annee_id': annee_id,
+                'promotions': promotions,
+                'timestamp': datetime.now().isoformat()
+            }
+            
+            return JsonResponse({
+                'success': True,
+                'message': f'{len(promotions)} promotions sauvegardées',
+                'count': len(promotions)
+            })
+            
+        except Exception as e:
+            return JsonResponse({'error': str(e)}, status=400)
+    
+    return JsonResponse({'error': 'Méthode non autorisée'}, status=405)
+
+def download_backup_database(request):
+    """Télécharger une sauvegarde de la base de données"""
+    try:
+        # Chemin vers la base de données SQLite
+        db_path = settings.DATABASES['default']['NAME']
+        
+        # Créer un fichier zip
+        zip_buffer = BytesIO()
+        with zipfile.ZipFile(zip_buffer, 'w', zipfile.ZIP_DEFLATED) as zip_file:
+            # Ajouter la base de données
+            zip_file.write(db_path, os.path.basename(db_path))
+            
+            # Ajouter un fichier de métadonnées
+            metadata = {
+                'date_backup': datetime.now().isoformat(),
+                'nombre_eleves': Students.objects.count(),
+                'nombre_notes': Note.objects.count(),
+                'nombre_classes': Classes.objects.count(),
+            }
+            
+            metadata_str = json.dumps(metadata, indent=2, ensure_ascii=False)
+            zip_file.writestr('metadata.json', metadata_str)
+        
+        zip_buffer.seek(0)
+        
+        # Nom du fichier avec timestamp
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        filename = f'backup_database_{timestamp}.zip'
+        
+        response = HttpResponse(zip_buffer, content_type='application/zip')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        response['X-File-Size'] = str(zip_buffer.tell())
+        
+        messages.success(request, f"Sauvegarde téléchargée : {filename}")
+        return response
+        
+    except Exception as e:
+        messages.error(request, f"Erreur lors de la sauvegarde : {str(e)}")
+        return redirect('promotion_dashboard')
+
+def generer_rapport_promotion(request):
+    """Générer un rapport CSV des promotions"""
+    if 'promotions_temp' not in request.session:
+        messages.error(request, "Aucune donnée de promotion sauvegardée")
+        return redirect('promotion_planning')
+    
+    data = request.session['promotions_temp']
+    
+    # Créer un CSV en mémoire
+    csv_buffer = StringIO()
+    writer = csv.writer(csv_buffer)
+    
+    # En-têtes
+    writer.writerow(['Nom', 'Matricule', 'Classe actuelle', 'Nouvelle classe', 'Opération'])
+    
+    # Données
+    for promo in data['promotions']:
+        writer.writerow([
+            promo['nom'],
+            promo['matricule'],
+            promo['classe_actuelle'],
+            promo['nouvelle_classe'],
+            promo.get('operation', 'promotion')
+        ])
+    
+    csv_buffer.seek(0)
+    
+    # Créer la réponse
+    response = HttpResponse(csv_buffer, content_type='text/csv')
+    response['Content-Disposition'] = 'attachment; filename="plan_promotion.csv"'
+    
+    return response
+
+@transaction.atomic
+def executer_promotion1(request):
+    """Exécuter les promotions sauvegardées"""
+    if request.method != 'POST':
+        messages.error(request, "Méthode non autorisée")
+        return redirect('promotion_planning')
+    
+    if 'promotions_temp' not in request.session:
+        messages.error(request, "Aucune promotion à exécuter")
+        return redirect('promotion_planning')
+    
+    data = request.session['promotions_temp']
+    
+    try:
+        # Récupérer l'année en cours et la nouvelle année
+        ancienne_annee = get_object_or_404(SessionYearModel, pk=data['annee_id'])
+        
+        # Créer ou récupérer la nouvelle année scolaire
+        try:
+            # Extraire l'année de l'année scolaire actuelle (format "2024-2025")
+            annee_debut = int(ancienne_annee.nom.split('-')[0])
+            nouvelle_annee_nom = f"{annee_debut + 1}-{annee_debut + 2}"
+            
+            nouvelle_annee, created = SessionYearModel.objects.get_or_create(
+                nom=nouvelle_annee_nom,
+                defaults={
+                    'session_start_year': f"{annee_debut + 1}-09-01",
+                    'session_end_year': f"{annee_debut + 2}-07-31",
+                    'is_complete': False
+                }
+            )
+            
+            if created:
+                messages.info(request, f"Nouvelle année scolaire créée : {nouvelle_annee_nom}")
+        
+        except (ValueError, IndexError):
+            # Si le format n'est pas bon, créer une année par défaut
+            nouvelle_annee = SessionYearModel.objects.create(
+                nom=f"Nouvelle Année {datetime.now().year}",
+                session_start_year=datetime.now().date(),
+                session_end_year=datetime.now().replace(year=datetime.now().year + 1).date(),
+                is_complete=False
+            )
+        
+        # Compteurs
+        stats = {
+            'promus': 0,
+            'redoublants': 0,
+            'erreurs': 0,
+            'notes_supprimees': 0
+        }
+        
+        # Exécuter chaque promotion
+        historiques = []
+        for promo_data in data['promotions']:
+            try:
+                eleve = get_object_or_404(Students, pk=promo_data['eleve_id'])
+                
+                # Sauvegarder l'ancien état
+                ancienne_classe = eleve.classe_id
+                ancienne_annee_scolaire = eleve.annee_scolaire
+                
+                # Mettre à jour l'élève
+                nouvelle_classe = get_object_or_404(Classes, pk=promo_data['nouvelle_classe_id'])
+                
+                eleve.classe_id = nouvelle_classe
+                eleve.annee_scolaire = nouvelle_annee
+                eleve.save()
+                
+                # Compter les notes supprimées pour cet élève
+                notes_count = Note.objects.filter(
+                    eleve=eleve,
+                    trimestre__annee_scolaire=ancienne_annee
+                ).count()
+                
+                # Supprimer les notes de l'année précédente
+                notes_supprimees = Note.objects.filter(
+                    eleve=eleve,
+                    trimestre__annee_scolaire=ancienne_annee
+                ).delete()
+                
+                # Supprimer les moyennes de l'année précédente
+                Moyenne.objects.filter(
+                    eleve=eleve,
+                    periode__annee_scolaire=ancienne_annee
+                ).delete()
+                
+                stats['notes_supprimees'] += notes_count
+                
+                # Créer l'historique
+                historique = PromotionHistorique(
+                    student=eleve,
+                    ancienne_classe=ancienne_classe,
+                    nouvelle_classe=nouvelle_classe,
+                    ancienne_annee=ancienne_annee,
+                    nouvelle_annee=nouvelle_annee,
+                    operation=promo_data.get('operation', 'promotion'),
+                    notes_supprimees=notes_count
+                )
+                historiques.append(historique)
+                
+                # Mettre à jour les compteurs
+                if promo_data.get('operation') == 'redoublement':
+                    stats['redoublants'] += 1
+                else:
+                    stats['promus'] += 1
+                    
+            except Exception as e:
+                stats['erreurs'] += 1
+                print(f"Erreur promotion élève {promo_data.get('eleve_id')}: {e}")
+                continue
+        
+        # Sauvegarder tous les historiques
+        PromotionHistorique.objects.bulk_create(historiques)
+        
+        # Marquer l'ancienne année comme terminée
+        ancienne_annee.is_complete = True
+        ancienne_annee.save()
+        
+        # Créer une archive
+        archive = ArchiveAnnee.objects.create(
+            annee_scolaire=ancienne_annee,
+            notes_supprimees=stats['notes_supprimees'],
+            eleves_promus=stats['promus'],
+            eleves_redoublants=stats['redoublants']
+        )
+        
+        # Nettoyer la session
+        del request.session['promotions_temp']
+        
+        # Message de succès
+        messages.success(
+            request,
+            f"✅ Promotion terminée avec succès !\n"
+            f"• {stats['promus']} élèves promus\n"
+            f"• {stats['redoublants']} redoublants\n"
+            f"• {stats['notes_supprimees']} notes supprimées\n"
+            f"• {stats['erreurs']} erreurs\n"
+            f"• Nouvelle année : {nouvelle_annee.nom}"
+        )
+        
+        return redirect('promotion_dashboard')
+        
+    except Exception as e:
+        transaction.set_rollback(True)
+        messages.error(request, f"❌ Erreur lors de la promotion : {str(e)}")
+        return redirect('promotion_planning')
+
+
+from django.db import transaction
+from django.shortcuts import get_object_or_404, redirect
+from django.contrib import messages
+
+@transaction.atomic
+def executer_promotion(request):
+    """Exécuter les promotions : changement de classe uniquement + purge des données scolaires"""
+    
+    if request.method != 'POST':
+        messages.error(request, "Méthode non autorisée")
+        return redirect('promotion_planning')
+
+    if 'promotions_temp' not in request.session:
+        messages.error(request, "Aucune promotion à exécuter")
+        return redirect('promotion_planning')
+
+    data = request.session['promotions_temp']
+
+    # Compteurs
+    stats = {
+        'promus': 0,
+        'redoublants': 0,
+        'erreurs': 0,
+        'notes_supprimees': 0,
+    }
+
+    historiques = []
+
+    try:
+        for promo_data in data['promotions']:
+            try:
+                eleve = get_object_or_404(Students, pk=promo_data['eleve_id'])
+                nouvelle_classe = get_object_or_404(
+                    Classes, pk=promo_data['nouvelle_classe_id']
+                )
+
+                # Sauvegarde de l'état précédent
+                ancienne_classe = eleve.classe_id
+                annee_scolaire = eleve.annee_scolaire
+
+                # 🔁 PROMOTION = changement de classe uniquement
+                eleve.classe_id = nouvelle_classe
+                eleve.save(update_fields=['classe_id'])
+
+                # 🧹 SUPPRESSION DES DONNÉES SCOLAIRES DE L'ÉLÈVE
+                notes_qs = Note.objects.filter(eleve=eleve)
+                notes_count = notes_qs.count()
+                notes_qs.delete()
+
+                Moyenne.objects.filter(eleve=eleve).delete()
+                RangMatiere.objects.filter(eleve=eleve).delete()
+                StatsClasseTrimestre.objects.filter(classe=ancienne_classe).delete()
+
+                stats['notes_supprimees'] += notes_count
+
+                # 📜 Historique interne (optionnel mais recommandé)
+                historiques.append(
+                    PromotionHistorique(
+                        student=eleve,
+                        ancienne_classe=ancienne_classe,
+                        nouvelle_classe=nouvelle_classe,
+                        ancienne_annee=annee_scolaire,
+                        nouvelle_annee=annee_scolaire,  # inchangée volontairement
+                        operation=promo_data.get('operation', 'promotion'),
+                        notes_supprimees=notes_count
+                    )
+                )
+
+                # Compteurs
+                if promo_data.get('operation') == 'redoublement':
+                    stats['redoublants'] += 1
+                else:
+                    stats['promus'] += 1
+
+            except Exception as e:
+                stats['erreurs'] += 1
+                print(f"Erreur promotion élève {promo_data.get('eleve_id')} : {e}")
+
+        # Sauvegarde groupée des historiques
+        if historiques:
+            PromotionHistorique.objects.bulk_create(historiques)
+
+        # Nettoyage de la session
+        del request.session['promotions_temp']
+
+        messages.success(
+            request,
+            f"✅ Promotion terminée avec succès !\n"
+            f"• {stats['promus']} élèves promus\n"
+            f"• {stats['redoublants']} redoublants\n"
+            f"• {stats['notes_supprimees']} notes supprimées\n"
+            f"• {stats['erreurs']} erreurs"
+        )
+
+        return redirect('promotion_dashboard')
+
+    except Exception as e:
+        transaction.set_rollback(True)
+        messages.error(request, f"❌ Erreur lors de la promotion : {str(e)}")
+        return redirect('promotion_planning')
+
+
+
+
+def voir_historique_promotions(request):
+    """Voir l'historique des promotions"""
+    historiques = PromotionHistorique.objects.all().select_related(
+        'student__admin',
+        'ancienne_classe',
+        'nouvelle_classe',
+        'ancienne_annee',
+        'nouvelle_annee'
+    ).order_by('-date_promotion')
+    
+    archives = ArchiveAnnee.objects.all().select_related('annee_scolaire').order_by('-date_archivage')
+    
+    context = {
+        'historiques': historiques,
+        'archives': archives,
+    }
+    return render(request, 'hod_template/historique_promotions.html', context)
+
+def download_archive_rapport(request, archive_id):
+    """Télécharger le rapport d'une archive"""
+    archive = get_object_or_404(ArchiveAnnee, pk=archive_id)
+    
+    # Générer un rapport détaillé
+    historiques = PromotionHistorique.objects.filter(
+        ancienne_annee=archive.annee_scolaire
+    ).select_related('student__admin', 'ancienne_classe', 'nouvelle_classe')
+    
+    # Créer un CSV
+    csv_buffer = StringIO()
+    writer = csv.writer(csv_buffer)
+    
+    writer.writerow(['Archive', archive.annee_scolaire.nom])
+    writer.writerow(['Date', archive.date_archivage.strftime('%d/%m/%Y %H:%M')])
+    writer.writerow(['Notes supprimées', archive.notes_supprimees])
+    writer.writerow(['Élèves promus', archive.eleves_promus])
+    writer.writerow(['Redoublants', archive.eleves_redoublants])
+    writer.writerow([])
+    writer.writerow(['Détail des promotions:'])
+    writer.writerow(['Nom', 'Matricule', 'Ancienne classe', 'Nouvelle classe', 'Opération', 'Date'])
+    
+    for hist in historiques:
+        writer.writerow([
+            f"{hist.student.admin.last_name} {hist.student.admin.first_name}",
+            hist.student.numero_matricule,
+            hist.ancienne_classe.classe_name if hist.ancienne_classe else 'N/A',
+            hist.nouvelle_classe.classe_name if hist.nouvelle_classe else 'N/A',
+            hist.operation,
+            hist.date_promotion.strftime('%d/%m/%Y %H:%M')
+        ])
+    
+    csv_buffer.seek(0)
+    
+    response = HttpResponse(csv_buffer, content_type='text/csv')
+    filename = f"rapport_archive_{archive.annee_scolaire.nom}.csv".replace('/', '_')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    
+    return response
+
+def annuler_derniere_promotion(request):
+    """Annuler la dernière promotion (pour les tests)"""
+    if request.method == 'POST':
+        try:
+            # Récupérer la dernière archive
+            derniere_archive = ArchiveAnnee.objects.order_by('-date_archivage').first()
+            
+            if not derniere_archive:
+                messages.error(request, "Aucune archive trouvée")
+                return redirect('promotion_dashboard')
+            
+            # Récupérer les historiques
+            historiques = PromotionHistorique.objects.filter(
+                ancienne_annee=derniere_archive.annee_scolaire
+            )
+            
+            # Restaurer chaque élève
+            for hist in historiques:
+                try:
+                    eleve = hist.student
+                    eleve.classe_id = hist.ancienne_classe
+                    eleve.annee_scolaire = hist.ancienne_annee
+                    eleve.save()
+                except Exception:
+                    continue
+            
+            # Supprimer l'archive et les historiques
+            annee_scolaire = derniere_archive.annee_scolaire
+            annee_scolaire.is_complete = False
+            annee_scolaire.save()
+            
+            historiques.delete()
+            derniere_archive.delete()
+            
+            messages.success(request, f"Promotion de {annee_scolaire.nom} annulée avec succès")
+            
+        except Exception as e:
+            messages.error(request, f"Erreur lors de l'annulation : {str(e)}")
+        
+        return redirect('promotion_dashboard')
+    
+    messages.error(request, "Méthode non autorisée")
+    return redirect('promotion_dashboard')

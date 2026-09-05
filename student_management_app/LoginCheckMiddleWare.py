@@ -10,7 +10,7 @@ class LoginCheckMiddleWare(MiddlewareMixin):
         print(modulename)
         user=request.user
         if user.is_authenticated:
-            if user.user_type == "1":
+            if user.user_type == "1" or user.user_type == "5":
                 if modulename == "student_management_app.HodViews":
                     pass
                 elif modulename == "student_management_app.views" or modulename == "django.views.static":
