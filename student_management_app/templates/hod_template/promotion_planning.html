@@ -63,6 +63,7 @@
                                     <th>Matricule</th>
                                     <th>Genre</th>
                                     <th>Classe actuelle</th>
+                                    <th class="text-center">Moy. annuelle</th>
                                     <th>Nouvelle classe</th>
                                     <th>Opération</th>
                                     <th>Actions</th>
@@ -75,29 +76,45 @@
                     </div>
                 </div>
                 <div class="card-footer">
-                    <div class="row">
-                        <div class="col-md-6">
-                            <div class="form-group">
-                                <label>Action globale pour tous les élèves</label>
-                                <div class="input-group">
-                                    <select class="form-control" id="actionGlobale">
-                                        <option value="">-- Action globale --</option>
-                                        <option value="promotion">Promotion normale</option>
-                                        <option value="redoublement">Redoublement</option>
-                                        <option value="changement">Changement de classe</option>
-                                    </select>
-                                    <div class="input-group-append">
-                                        <button class="btn btn-outline-primary" onclick="appliquerActionGlobale()">
-                                            Appliquer
-                                        </button>
-                                    </div>
-                                </div>
+                    <label class="font-weight-bold">Action globale pour les élèves de la classe</label>
+                    <div class="form-row align-items-end">
+                        <div class="form-group col-md-3">
+                            <small>Opération</small>
+                            <select class="form-control" id="actionGlobale">
+                                <option value="">-- Choisir --</option>
+                                <option value="promotion">Promotion normale</option>
+                                <option value="selon_moyenne">Selon la moyenne annuelle</option>
+                                <option value="redoublement">Redoublement</option>
+                                <option value="changement_classe">Changement de classe</option>
+                                <option value="sortie">Sortie (quitte l'établissement)</option>
+                            </select>
+                        </div>
+                        <div class="form-group col-md-3" id="groupeClasseGlobale">
+                            <small>Classe de destination</small>
+                            <select class="form-control" id="classeGlobale">
+                                <option value="">-- Choisir une classe --</option>
+                                {% for classe in classes_disponibles %}
+                                    <option value="{{ classe.id }}">{{ classe.classe_name }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="form-group col-md-2" id="groupeSeuil" style="display:none;">
+                            <small>Moyenne minimale</small>
+                            <input type="number" class="form-control" id="seuilMoyenne" value="10" min="0" max="20" step="0.01">
+                        </div>
+                        <div class="form-group col-md-2">
+                            <div class="custom-control custom-checkbox">
+                                <input type="checkbox" class="custom-control-input" id="seulementNonDefinis" checked>
+                                <label class="custom-control-label" for="seulementNonDefinis">Seulement les élèves sans opération</label>
                             </div>
                         </div>
-                        <div class="col-md-6 text-right">
-                            <div id="sauvegardeStatus" class="alert" style="display: none;"></div>
+                        <div class="form-group col-md-2">
+                            <button class="btn btn-primary btn-block" onclick="appliquerActionGlobale()">
+                                <i class="fas fa-check-double"></i> Appliquer
+                            </button>
                         </div>
                     </div>
+                    <div id="sauvegardeStatus" class="alert" style="display: none;"></div>
                 </div>
             </div>
         </div>
@@ -112,14 +129,14 @@
                 </div>
                 <div class="card-body">
                     <div class="alert alert-warning">
-                        <h4><i class="fas fa-exclamation-triangle"></i> AVERTISSEMENT CRITIQUE</h4>
+                        <h4><i class="fas fa-exclamation-triangle"></i> AVERTISSEMENT</h4>
                         <p>Cette opération va :</p>
                         <ol>
-                            <li><strong>Supprimer toutes les notes</strong> de l'année {{ current_year.nom }}</li>
-                            <li>Mettre à jour les classes des élèves</li>
-                            <li>Créer une nouvelle année scolaire</li>
-                            <li>Marquer l'année {{ current_year.nom }} comme terminée</li>
+                            <li>Inscrire les élèves promus et redoublants dans leur nouvelle classe pour l'année scolaire suivante</li>
+                            <li>Enregistrer les élèves sortants (ils restent archivés dans {{ current_year.nom }})</li>
+                            <li>Conserver toutes les notes et moyennes de {{ current_year.nom }}</li>
                         </ol>
+                        <p>L'année {{ current_year.nom }} sera clôturée séparément, depuis le tableau de bord, une fois toutes les classes traitées.</p>
                         <p class="mb-0">
                             <strong>Assurez-vous d'avoir téléchargé une sauvegarde complète avant de continuer !</strong>
                         </p>
@@ -163,7 +180,7 @@
                 </button>
             </div>
             <div class="modal-body">
-                <div class="form-group">
+                <div class="form-group" id="groupeNouvelleClasse">
                     <label>Nouvelle classe pour : <span id="nomEleveModal"></span></label>
                     <select class="form-control" id="selectNouvelleClasse">
                         <option value="">-- Choisir une classe --</option>
@@ -178,6 +195,7 @@
                         <option value="promotion">Promotion normale</option>
                         <option value="redoublement">Redoublement</option>
                         <option value="changement_classe">Changement de classe</option>
+                        <option value="sortie">Sortie (quitte l'établissement)</option>
                     </select>
                 </div>
             </div>
@@ -200,6 +218,16 @@ let anneeActuelleId = null;
 let classeActuelleNom = null;
 
 $(document).ready(function() {
+    $('#actionGlobale').change(function() {
+        const action = $(this).val();
+        $('#groupeClasseGlobale').toggle(action !== 'sortie' && action !== 'redoublement');
+        $('#groupeSeuil').toggle(action === 'selon_moyenne');
+    });
+
+    $('#selectOperation').change(function() {
+        $('#groupeNouvelleClasse').toggle($(this).val() !== 'sortie');
+    });
+
     $('#selectClasse').change(function() {
         const classeId = $(this).val();
         if (!classeId) {
@@ -219,7 +247,7 @@ $(document).ready(function() {
 
 function chargerElevesClasse(classeId, anneeId) {
     $('#titreClasse').html(`Élèves de ${classeActuelleNom}`);
-    $('#tbodyEleves').html('<tr><td colspan="7" class="text-center"><i class="fas fa-spinner fa-spin"></i> Chargement...</td></tr>');
+    $('#tbodyEleves').html('<tr><td colspan="8" class="text-center"><i class="fas fa-spinner fa-spin"></i> Chargement...</td></tr>');
     
     $.ajax({
         url: '{% url "get_eleves_classe" %}',
@@ -232,11 +260,11 @@ function chargerElevesClasse(classeId, anneeId) {
                 afficherEleves(response.eleves);
                 $('#elevesSection').show();
             } else {
-                $('#tbodyEleves').html('<tr><td colspan="7" class="text-center text-muted">Aucun élève trouvé</td></tr>');
+                $('#tbodyEleves').html('<tr><td colspan="8" class="text-center text-muted">Aucun élève trouvé</td></tr>');
             }
         },
         error: function() {
-            $('#tbodyEleves').html('<tr><td colspan="7" class="text-center text-danger">Erreur de chargement</td></tr>');
+            $('#tbodyEleves').html('<tr><td colspan="8" class="text-center text-danger">Erreur de chargement</td></tr>');
         }
     });
 }
@@ -252,6 +280,7 @@ function afficherEleves(eleves) {
             <td>${eleve.matricule}</td>
             <td>${eleve.genre}</td>
             <td>${eleve.classe_actuelle}</td>
+            <td class="text-center">${formatMoyenne(eleve)}</td>
             <td id="nouvelleClasse-${eleve.id}">
                 <span class="text-muted">Non défini</span>
             </td>
@@ -273,6 +302,7 @@ function afficherEleves(eleves) {
             nom: eleve.nom,
             matricule: eleve.matricule,
             classe_actuelle: eleve.classe_actuelle,
+            moyenne_annuelle: eleve.moyenne_annuelle,
             nouvelle_classe_id: null,
             nouvelle_classe: null,
             operation: null
@@ -282,11 +312,33 @@ function afficherEleves(eleves) {
     $('#tbodyEleves').html(html);
 }
 
+function formatMoyenne(eleve) {
+    if (eleve.moyenne_annuelle === null || eleve.moyenne_annuelle === undefined) {
+        return '<span class="text-muted">—</span>';
+    }
+    const couleur = eleve.moyenne_annuelle >= 10 ? 'badge-success' : 'badge-danger';
+    const rang = eleve.rang_annuel ? `<br><small class="text-muted">Rang : ${eleve.rang_annuel}</small>` : '';
+    return `<span class="badge ${couleur}" style="font-size:0.95em">${eleve.moyenne_annuelle.toFixed(2)}</span>${rang}`;
+}
+
+function marquerSortie(promo) {
+    promo.nouvelle_classe_id = null;
+    promo.nouvelle_classe = 'Sortie';
+    promo.operation = 'sortie';
+    $(`#nouvelleClasse-${promo.eleve_id}`).html('<span class="text-muted">— (quitte l\'établissement)</span>');
+    $(`#operation-${promo.eleve_id}`).html('<span class="badge badge-dark">Sortie</span>');
+}
+
+function promotionValide(p) {
+    return p.operation === 'sortie' || (p.operation && p.nouvelle_classe_id);
+}
+
 function ouvrirModalClasse(eleveId, nomEleve) {
     $('#eleveIdModal').val(eleveId);
     $('#nomEleveModal').text(nomEleve);
     $('#selectNouvelleClasse').val('');
     $('#selectOperation').val('promotion');
+    $('#groupeNouvelleClasse').show();
     $('#modalNouvelleClasse').modal('show');
 }
 
@@ -295,6 +347,14 @@ function appliquerNouvelleClasse() {
     const nouvelleClasseId = $('#selectNouvelleClasse').val();
     const operation = $('#selectOperation').val();
     const nouvelleClasseNom = $('#selectNouvelleClasse option:selected').text();
+    
+    if (operation === 'sortie') {
+        const promo = promotionsData.find(p => p.eleve_id == eleveId);
+        if (promo) marquerSortie(promo);
+        $('#modalNouvelleClasse').modal('hide');
+        $('#actionsFinales').show();
+        return;
+    }
     
     if (!nouvelleClasseId) {
         alert('Veuillez sélectionner une classe');
@@ -342,31 +402,89 @@ function supprimerPromotion(eleveId) {
     }
 }
 
+const LIBELLES_OPERATION = {
+    promotion: ['badge-success', 'Promotion'],
+    redoublement: ['badge-warning', 'Redoublement'],
+    changement_classe: ['badge-info', 'Changement']
+};
+
+function definirPromotion(promo, classeId, classeNom, operation) {
+    promo.nouvelle_classe_id = classeId;
+    promo.nouvelle_classe = classeNom;
+    promo.operation = operation;
+    const [badge, libelle] = LIBELLES_OPERATION[operation];
+    $(`#nouvelleClasse-${promo.eleve_id}`).html(`<strong>${classeNom}</strong>`);
+    $(`#operation-${promo.eleve_id}`).html(`<span class="badge ${badge}">${libelle}</span>`);
+}
+
 function appliquerActionGlobale() {
     const action = $('#actionGlobale').val();
-    const nouvelleClasseId = $('#selectClasse').val(); // Même classe par défaut
-    
+    const classeId = $('#classeGlobale').val();
+    const classeNom = $('#classeGlobale option:selected').text().trim();
+    const seuil = parseFloat($('#seuilMoyenne').val());
+    const seulementNonDefinis = $('#seulementNonDefinis').is(':checked');
+
     if (!action) {
-        alert('Veuillez sélectionner une action');
+        alert('Veuillez choisir une opération');
         return;
     }
-    
-    if (action === 'redoublement' && confirm(`Tous les élèves vont redoubler dans ${classeActuelleNom} ?`)) {
-        promotionsData.forEach(function(promo) {
-            promo.nouvelle_classe_id = classeActuelleId;
-            promo.nouvelle_classe = classeActuelleNom;
-            promo.operation = 'redoublement';
-            
-            $(`#nouvelleClasse-${promo.eleve_id}`).html(`<strong>${classeActuelleNom}</strong>`);
-            $(`#operation-${promo.eleve_id}`).html('<span class="badge badge-warning">Redoublement</span>');
-        });
+    if (['promotion', 'changement_classe', 'selon_moyenne'].includes(action) && !classeId) {
+        alert('Veuillez choisir la classe de destination');
+        return;
     }
-    
+    if (action === 'selon_moyenne' && isNaN(seuil)) {
+        alert('Veuillez indiquer la moyenne minimale');
+        return;
+    }
+
+    const cibles = promotionsData.filter(p => !seulementNonDefinis || !p.operation);
+    if (cibles.length === 0) {
+        alert("Aucun élève concerné (tous ont déjà une opération). Décochez « Seulement les élèves sans opération » pour tout remplacer.");
+        return;
+    }
+
+    const resumes = {
+        promotion: `${cibles.length} élève(s) promu(s) en ${classeNom}`,
+        changement_classe: `${cibles.length} élève(s) transféré(s) en ${classeNom}`,
+        redoublement: `${cibles.length} élève(s) redoublent en ${classeActuelleNom}`,
+        sortie: `${cibles.length} élève(s) quittent l'établissement`,
+        selon_moyenne: `Moyenne ≥ ${seuil} : promotion en ${classeNom}\nMoyenne < ${seuil} : redoublement en ${classeActuelleNom}`
+    };
+    if (!confirm(`Appliquer à ${cibles.length} élève(s) de ${classeActuelleNom} ?\n\n${resumes[action]}`)) {
+        return;
+    }
+
+    let sansMoyenne = 0;
+    cibles.forEach(function(promo) {
+        if (action === 'sortie') {
+            marquerSortie(promo);
+        } else if (action === 'redoublement') {
+            definirPromotion(promo, classeActuelleId, classeActuelleNom, 'redoublement');
+        } else if (action === 'selon_moyenne') {
+            if (promo.moyenne_annuelle === null || promo.moyenne_annuelle === undefined) {
+                sansMoyenne++;
+                return;
+            }
+            if (promo.moyenne_annuelle >= seuil) {
+                definirPromotion(promo, classeId, classeNom, 'promotion');
+            } else {
+                definirPromotion(promo, classeActuelleId, classeActuelleNom, 'redoublement');
+            }
+        } else {
+            definirPromotion(promo, classeId, classeNom, action);
+        }
+    });
+
+    let message = 'Action appliquée. Vérifiez la liste puis cliquez sur « Sauvegarder ».';
+    if (sansMoyenne > 0) {
+        message += ` ${sansMoyenne} élève(s) sans moyenne annuelle n'ont pas été traités : définissez-les un par un.`;
+    }
+    showAlert(sansMoyenne > 0 ? 'warning' : 'success', message);
     $('#actionsFinales').show();
 }
 
 function sauvegarderPromotions() {
-    const promotionsValides = promotionsData.filter(p => p.nouvelle_classe_id !== null);
+    const promotionsValides = promotionsData.filter(promotionValide);
     
     if (promotionsValides.length === 0) {
         showAlert('warning', 'Aucune promotion à sauvegarder');
@@ -400,12 +518,12 @@ function genererRapport() {
 }
 
 function confirmerExecution() {
-    if (promotionsData.filter(p => p.nouvelle_classe_id).length === 0) {
+    if (promotionsData.filter(promotionValide).length === 0) {
         alert('Aucune promotion définie');
         return;
     }
     
-    if (confirm(`⚠️ DERNIER AVERTISSEMENT\n\nÊtes-vous ABSOLUMENT sûr de vouloir exécuter la promotion ?\n\nCette action va :\n1. Supprimer toutes les notes de l'année ${anneeActuelleId}\n2. Mettre à jour les classes\n3. Créer une nouvelle année\n\nAssurez-vous d'avoir téléchargé la sauvegarde !`)) {
+    if (confirm(`⚠️ DERNIER AVERTISSEMENT\n\nÊtes-vous ABSOLUMENT sûr de vouloir exécuter la promotion ?\n\nLes élèves seront inscrits dans l'année suivante (ou enregistrés comme sortis).\nLes notes sont conservées.\n\nAvez-vous bien cliqué sur « Sauvegarder » avant ?`)) {
         $('#formExecuter').submit();
     }
 }
@@ -414,7 +532,7 @@ function showAlert(type, message) {
     const alert = $('#sauvegardeStatus');
     alert.removeClass('alert-success alert-warning alert-danger').addClass(`alert-${type} alert`);
     alert.html(message).show();
-    setTimeout(() => alert.fadeOut(), 3000);
+    if (type === 'success') setTimeout(() => alert.fadeOut(), 3000);
 }
 
 function getCookie(name) {

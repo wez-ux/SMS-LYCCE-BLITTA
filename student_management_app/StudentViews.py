@@ -18,7 +18,7 @@ def student_home(request):
     classe=Classes.objects.get(id=student_obj.classe_id.id)
     matieres=Matieres.objects.filter(classe_id=classe).count()
     matieres_data=Matieres.objects.filter(classe_id=classe)
-    session_obj=SessionYearModel.objects.get(id=student_obj.session_year_id.id)
+    session_obj=student_obj.annee_scolaire
     class_room=OnlineClassRoom.objects.filter(matiere__in=matieres_data,is_active=True,session_years=session_obj)
 
     matiere_name=[]

@@ -1,0 +1,119 @@
+{% extends 'hod_template/base_template.html' %}
+{% block page_title %}Historique des Promotions{% endblock %}
+{% block main_content %}
+
+<div class="container-fluid">
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Historique des promotions</h3>
+                </div>
+                <div class="card-body">
+                    <!-- Archives -->
+                    <div class="row mb-4">
+                        <div class="col-12">
+                            <h4><i class="fas fa-archive"></i> Archives d'années scolaires</h4>
+                            <div class="table-responsive">
+                                <table class="table table-bordered">
+                                    <thead>
+                                        <tr class="bg-light">
+                                            <th>Année scolaire</th>
+                                            <th>Date d'archivage</th>
+                                            <th>Notes supprimées</th>
+                                            <th>Élèves promus</th>
+                                            <th>Redoublants</th>
+                                            <th>Actions</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for archive in archives %}
+                                        <tr>
+                                            <td>{{ archive.annee_scolaire.nom }}</td>
+                                            <td>{{ archive.date_archivage|date:"d/m/Y H:i" }}</td>
+                                            <td><span class="badge badge-info">{{ archive.notes_supprimees }}</span></td>
+                                            <td><span class="badge badge-success">{{ archive.eleves_promus }}</span></td>
+                                            <td><span class="badge badge-warning">{{ archive.eleves_redoublants }}</span></td>
+                                            <td>
+                                                <a href="{% url 'download_archive_rapport' archive.id %}" 
+                                                   class="btn btn-sm btn-info">
+                                                    <i class="fas fa-download"></i> Rapport
+                                                </a>
+                                            </td>
+                                        </tr>
+                                        {% empty %}
+                                        <tr>
+                                            <td colspan="6" class="text-center text-muted">Aucune archive</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Historique détaillé -->
+                    <div class="row">
+                        <div class="col-12">
+                            <h4><i class="fas fa-history"></i> Détail des promotions</h4>
+                            <div class="table-responsive">
+                                <table class="table table-bordered table-striped">
+                                    <thead>
+                                        <tr class="bg-light">
+                                            <th>Date</th>
+                                            <th>Élève</th>
+                                            <th>Matricule</th>
+                                            <th>Ancienne classe</th>
+                                            <th>Nouvelle classe</th>
+                                            <th>Opération</th>
+                                            <th>Notes supprimées</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {% for hist in historiques %}
+                                        <tr>
+                                            <td>{{ hist.date_promotion|date:"d/m/Y H:i" }}</td>
+                                            <td>{{ hist.student.admin.first_name }} {{ hist.student.admin.last_name }}</td>
+                                            <td>{{ hist.student.numero_matricule }}</td>
+                                            <td>
+                                                {% if hist.ancienne_classe %}
+                                                    {{ hist.ancienne_classe.classe_name }}
+                                                {% else %}
+                                                    <span class="text-muted">N/A</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% if hist.nouvelle_classe %}
+                                                    {{ hist.nouvelle_classe.classe_name }}
+                                                {% else %}
+                                                    <span class="text-muted">N/A</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>
+                                                {% if hist.operation == 'promotion' %}
+                                                    <span class="badge badge-success">Promotion</span>
+                                                {% elif hist.operation == 'redoublement' %}
+                                                    <span class="badge badge-warning">Redoublement</span>
+                                                {% else %}
+                                                    <span class="badge badge-info">{{ hist.operation }}</span>
+                                                {% endif %}
+                                            </td>
+                                            <td>{{ hist.notes_supprimees }}</td>
+                                        </tr>
+                                        {% empty %}
+                                        <tr>
+                                            <td colspan="7" class="text-center text-muted">Aucun historique</td>
+                                        </tr>
+                                        {% endfor %}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}

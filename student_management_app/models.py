@@ -128,10 +128,10 @@ class SessionYearModel(models.Model):
     def __str__(self):
         status = " (CLÔTURÉ)" if self.is_complete else ""
         return f"{self.nom}{status}"
-    
+
     @classmethod
     def get_current_session(cls):
-        return cls.objects.filter(is_complete=False).first()
+        return cls.objects.filter(is_complete=False).order_by('session_start_year').first()
     
 
     # Méthode pour récupérer les périodes associées à cette année scolaire
@@ -390,6 +390,7 @@ class PromotionHistorique(models.Model):
         ('promotion', 'Promotion'),
         ('redoublement', 'Redoublement'),
         ('changement_classe', 'Changement de classe'),
+        ('sortie', 'Sortie'),
         ('archivage', 'Archivage')
     ])
     notes_supprimees = models.IntegerField(default=0)

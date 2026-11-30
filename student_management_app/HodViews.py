@@ -7386,6 +7386,18 @@ def promotion_dashboard(request):
     }
     return render(request, 'hod_template/promotion_dashboard.html', context)
 
+def _ids_sortants(annee):
+    """IDs des élèves marqués 'sortie' pour une année (ils restent rattachés à leur dernière année)."""
+    return PromotionHistorique.objects.filter(
+        ancienne_annee=annee, operation='sortie'
+    ).values_list('student_id', flat=True)
+
+
+def eleves_a_traiter(annee):
+    """Élèves encore à promouvoir dans une année (hors élèves sortis)."""
+    return Students.objects.filter(annee_scolaire=annee).exclude(id__in=_ids_sortants(annee))
+
+
 def promotion_planning_view(request):
     """Planning des promotions par classe"""
     current_year = SessionYearModel.get_current_session()
@@ -7394,14 +7406,11 @@ def promotion_planning_view(request):
         messages.error(request, "Aucune année scolaire en cours")
         return redirect('promotion_dashboard')
     
-    # Récupérer les classes avec leurs élèves
-    classes = Classes.objects.filter(
-        students__annee_scolaire=current_year
-    ).distinct().prefetch_related(
-        'students'
-    ).annotate(
-        nb_eleves=Count('students', filter=Q(students__annee_scolaire=current_year))
-    ).order_by('classe_name')
+    # Récupérer les classes ayant encore des élèves à traiter
+    sortants = list(_ids_sortants(current_year))
+    classes = Classes.objects.annotate(
+        nb_eleves=Count('students', filter=Q(students__annee_scolaire=current_year) & ~Q(students__id__in=sortants))
+    ).filter(nb_eleves__gt=0).order_by('classe_name')
     
     # Récupérer toutes les classes disponibles pour la promotion
     classes_disponibles = Classes.objects.all().order_by('classe_name')
@@ -7424,19 +7433,26 @@ def get_eleves_classe(request):
     classe = get_object_or_404(Classes, pk=classe_id)
     annee = get_object_or_404(SessionYearModel, pk=annee_id)
     
-    eleves = Students.objects.filter(
-        classe_id=classe,
-        annee_scolaire=annee
+    eleves = eleves_a_traiter(annee).filter(
+        classe_id=classe
     ).select_related('admin').order_by('admin__last_name', 'admin__first_name')
+    
+    # Moyennes annuelles de l'année en une seule requête
+    moyennes = {
+        m.eleve_id: m for m in MoyenneAnnuelle.objects.filter(annee_scolaire=annee, eleve__in=eleves)
+    }
     
     eleves_data = []
     for eleve in eleves:
+        m = moyennes.get(eleve.id)
         eleves_data.append({
             'id': eleve.id,
             'nom': f"{eleve.admin.last_name} {eleve.admin.first_name}",
             'matricule': eleve.numero_matricule,
             'genre': eleve.gender,
             'classe_actuelle': classe.classe_name,
+            'moyenne_annuelle': float(m.moyenne) if m and m.moyenne is not None else None,
+            'rang_annuel': m.rang if m else None,
         })
     
     return JsonResponse({'eleves': eleves_data})
@@ -7492,17 +7508,16 @@ def download_backup_database(request):
             metadata_str = json.dumps(metadata, indent=2, ensure_ascii=False)
             zip_file.writestr('metadata.json', metadata_str)
         
-        zip_buffer.seek(0)
+        # Récupérer le contenu en bytes (HttpResponse ferme les objets fichier qu'on lui passe)
+        contenu_zip = zip_buffer.getvalue()
         
         # Nom du fichier avec timestamp
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
         filename = f'backup_database_{timestamp}.zip'
         
-        response = HttpResponse(zip_buffer, content_type='application/zip')
+        response = HttpResponse(contenu_zip, content_type='application/zip')
         response['Content-Disposition'] = f'attachment; filename="{filename}"'
-        response['X-File-Size'] = str(zip_buffer.tell())
-        
-        messages.success(request, f"Sauvegarde téléchargée : {filename}")
+        response['Content-Length'] = str(len(contenu_zip))
         return response
         
     except Exception as e:
@@ -7542,257 +7557,92 @@ def generer_rapport_promotion(request):
     
     return response
 
-@transaction.atomic
-def executer_promotion1(request):
-    """Exécuter les promotions sauvegardées"""
-    if request.method != 'POST':
-        messages.error(request, "Méthode non autorisée")
-        return redirect('promotion_planning')
-    
-    if 'promotions_temp' not in request.session:
-        messages.error(request, "Aucune promotion à exécuter")
-        return redirect('promotion_planning')
-    
-    data = request.session['promotions_temp']
-    
-    try:
-        # Récupérer l'année en cours et la nouvelle année
-        ancienne_annee = get_object_or_404(SessionYearModel, pk=data['annee_id'])
-        
-        # Créer ou récupérer la nouvelle année scolaire
-        try:
-            # Extraire l'année de l'année scolaire actuelle (format "2024-2025")
-            annee_debut = int(ancienne_annee.nom.split('-')[0])
-            nouvelle_annee_nom = f"{annee_debut + 1}-{annee_debut + 2}"
-            
-            nouvelle_annee, created = SessionYearModel.objects.get_or_create(
-                nom=nouvelle_annee_nom,
-                defaults={
-                    'session_start_year': f"{annee_debut + 1}-09-01",
-                    'session_end_year': f"{annee_debut + 2}-07-31",
-                    'is_complete': False
-                }
-            )
-            
-            if created:
-                messages.info(request, f"Nouvelle année scolaire créée : {nouvelle_annee_nom}")
-        
-        except (ValueError, IndexError):
-            # Si le format n'est pas bon, créer une année par défaut
-            nouvelle_annee = SessionYearModel.objects.create(
-                nom=f"Nouvelle Année {datetime.now().year}",
-                session_start_year=datetime.now().date(),
-                session_end_year=datetime.now().replace(year=datetime.now().year + 1).date(),
-                is_complete=False
-            )
-        
-        # Compteurs
-        stats = {
-            'promus': 0,
-            'redoublants': 0,
-            'erreurs': 0,
-            'notes_supprimees': 0
-        }
-        
-        # Exécuter chaque promotion
-        historiques = []
-        for promo_data in data['promotions']:
-            try:
-                eleve = get_object_or_404(Students, pk=promo_data['eleve_id'])
-                
-                # Sauvegarder l'ancien état
-                ancienne_classe = eleve.classe_id
-                ancienne_annee_scolaire = eleve.annee_scolaire
-                
-                # Mettre à jour l'élève
-                nouvelle_classe = get_object_or_404(Classes, pk=promo_data['nouvelle_classe_id'])
-                
-                eleve.classe_id = nouvelle_classe
-                eleve.annee_scolaire = nouvelle_annee
-                eleve.save()
-                
-                # Compter les notes supprimées pour cet élève
-                notes_count = Note.objects.filter(
-                    eleve=eleve,
-                    trimestre__annee_scolaire=ancienne_annee
-                ).count()
-                
-                # Supprimer les notes de l'année précédente
-                notes_supprimees = Note.objects.filter(
-                    eleve=eleve,
-                    trimestre__annee_scolaire=ancienne_annee
-                ).delete()
-                
-                # Supprimer les moyennes de l'année précédente
-                Moyenne.objects.filter(
-                    eleve=eleve,
-                    periode__annee_scolaire=ancienne_annee
-                ).delete()
-                
-                stats['notes_supprimees'] += notes_count
-                
-                # Créer l'historique
-                historique = PromotionHistorique(
-                    student=eleve,
-                    ancienne_classe=ancienne_classe,
-                    nouvelle_classe=nouvelle_classe,
-                    ancienne_annee=ancienne_annee,
-                    nouvelle_annee=nouvelle_annee,
-                    operation=promo_data.get('operation', 'promotion'),
-                    notes_supprimees=notes_count
-                )
-                historiques.append(historique)
-                
-                # Mettre à jour les compteurs
-                if promo_data.get('operation') == 'redoublement':
-                    stats['redoublants'] += 1
-                else:
-                    stats['promus'] += 1
-                    
-            except Exception as e:
-                stats['erreurs'] += 1
-                print(f"Erreur promotion élève {promo_data.get('eleve_id')}: {e}")
-                continue
-        
-        # Sauvegarder tous les historiques
-        PromotionHistorique.objects.bulk_create(historiques)
-        
-        # Marquer l'ancienne année comme terminée
-        ancienne_annee.is_complete = True
-        ancienne_annee.save()
-        
-        # Créer une archive
-        archive = ArchiveAnnee.objects.create(
-            annee_scolaire=ancienne_annee,
-            notes_supprimees=stats['notes_supprimees'],
-            eleves_promus=stats['promus'],
-            eleves_redoublants=stats['redoublants']
-        )
-        
-        # Nettoyer la session
-        del request.session['promotions_temp']
-        
-        # Message de succès
-        messages.success(
-            request,
-            f"✅ Promotion terminée avec succès !\n"
-            f"• {stats['promus']} élèves promus\n"
-            f"• {stats['redoublants']} redoublants\n"
-            f"• {stats['notes_supprimees']} notes supprimées\n"
-            f"• {stats['erreurs']} erreurs\n"
-            f"• Nouvelle année : {nouvelle_annee.nom}"
-        )
-        
-        return redirect('promotion_dashboard')
-        
-    except Exception as e:
-        transaction.set_rollback(True)
-        messages.error(request, f"❌ Erreur lors de la promotion : {str(e)}")
-        return redirect('promotion_planning')
-
-
 from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.contrib import messages
 
 @transaction.atomic
 def executer_promotion(request):
-    """Exécuter les promotions : changement de classe uniquement + purge des données scolaires"""
-    
     if request.method != 'POST':
         messages.error(request, "Méthode non autorisée")
         return redirect('promotion_planning')
-
-    if 'promotions_temp' not in request.session:
+    data = request.session.get('promotions_temp')
+    if not data:
         messages.error(request, "Aucune promotion à exécuter")
         return redirect('promotion_planning')
 
-    data = request.session['promotions_temp']
-
-    # Compteurs
-    stats = {
-        'promus': 0,
-        'redoublants': 0,
-        'erreurs': 0,
-        'notes_supprimees': 0,
-    }
-
-    historiques = []
-
-    try:
-        for promo_data in data['promotions']:
-            try:
-                eleve = get_object_or_404(Students, pk=promo_data['eleve_id'])
-                nouvelle_classe = get_object_or_404(
-                    Classes, pk=promo_data['nouvelle_classe_id']
-                )
-
-                # Sauvegarde de l'état précédent
-                ancienne_classe = eleve.classe_id
-                annee_scolaire = eleve.annee_scolaire
-
-                # 🔁 PROMOTION = changement de classe uniquement
-                eleve.classe_id = nouvelle_classe
-                eleve.save(update_fields=['classe_id'])
-
-                # 🧹 SUPPRESSION DES DONNÉES SCOLAIRES DE L'ÉLÈVE
-                notes_qs = Note.objects.filter(eleve=eleve)
-                notes_count = notes_qs.count()
-                notes_qs.delete()
-
-                Moyenne.objects.filter(eleve=eleve).delete()
-                RangMatiere.objects.filter(eleve=eleve).delete()
-                StatsClasseTrimestre.objects.filter(classe=ancienne_classe).delete()
-
-                stats['notes_supprimees'] += notes_count
-
-                # 📜 Historique interne (optionnel mais recommandé)
-                historiques.append(
-                    PromotionHistorique(
-                        student=eleve,
-                        ancienne_classe=ancienne_classe,
-                        nouvelle_classe=nouvelle_classe,
-                        ancienne_annee=annee_scolaire,
-                        nouvelle_annee=annee_scolaire,  # inchangée volontairement
-                        operation=promo_data.get('operation', 'promotion'),
-                        notes_supprimees=notes_count
-                    )
-                )
-
-                # Compteurs
-                if promo_data.get('operation') == 'redoublement':
-                    stats['redoublants'] += 1
-                else:
-                    stats['promus'] += 1
-
-            except Exception as e:
-                stats['erreurs'] += 1
-                print(f"Erreur promotion élève {promo_data.get('eleve_id')} : {e}")
-
-        # Sauvegarde groupée des historiques
-        if historiques:
-            PromotionHistorique.objects.bulk_create(historiques)
-
-        # Nettoyage de la session
-        del request.session['promotions_temp']
-
-        messages.success(
-            request,
-            f"✅ Promotion terminée avec succès !\n"
-            f"• {stats['promus']} élèves promus\n"
-            f"• {stats['redoublants']} redoublants\n"
-            f"• {stats['notes_supprimees']} notes supprimées\n"
-            f"• {stats['erreurs']} erreurs"
-        )
-
-        return redirect('promotion_dashboard')
-
-    except Exception as e:
-        transaction.set_rollback(True)
-        messages.error(request, f"❌ Erreur lors de la promotion : {str(e)}")
+    ancienne_annee = get_object_or_404(SessionYearModel, pk=data['annee_id'])
+    nouvelle_annee = (SessionYearModel.objects
+                      .filter(session_start_year__gt=ancienne_annee.session_start_year)
+                      .order_by('session_start_year').first())
+    if not nouvelle_annee:
+        messages.error(request, f"Créez d'abord l'année scolaire qui suit {ancienne_annee.nom}.")
         return redirect('promotion_planning')
 
+    stats = {'promus': 0, 'redoublants': 0, 'ignores': 0}
+    historiques = []
+    stats['sorties'] = 0
+    for p in data['promotions']:
+        operation = p.get('operation') or 'promotion'
+        # uniquement les élèves encore à traiter dans l'ancienne année → pas de double promotion
+        eleve = eleves_a_traiter(ancienne_annee).filter(pk=p.get('eleve_id')).first()
+        if not eleve:
+            stats['ignores'] += 1
+            continue
 
+        if operation == 'sortie':
+            # L'élève quitte l'établissement : il reste rattaché à sa dernière année/classe (archives)
+            historiques.append(PromotionHistorique(
+                student=eleve, ancienne_classe=eleve.classe_id, nouvelle_classe=None,
+                ancienne_annee=ancienne_annee, nouvelle_annee=None,
+                operation='sortie', notes_supprimees=0))
+            stats['sorties'] += 1
+            continue
+
+        nouvelle_classe = Classes.objects.filter(pk=p.get('nouvelle_classe_id')).first()
+        if not nouvelle_classe:
+            stats['ignores'] += 1
+            continue
+        ancienne_classe = eleve.classe_id
+        eleve.classe_id = nouvelle_classe
+        eleve.annee_scolaire = nouvelle_annee
+        eleve.save(update_fields=['classe_id', 'annee_scolaire', 'updated_at'])
+
+        historiques.append(PromotionHistorique(
+            student=eleve, ancienne_classe=ancienne_classe, nouvelle_classe=nouvelle_classe,
+            ancienne_annee=ancienne_annee, nouvelle_annee=nouvelle_annee,
+            operation=operation, notes_supprimees=0))
+        stats['redoublants' if operation == 'redoublement' else 'promus'] += 1
+
+    PromotionHistorique.objects.bulk_create(historiques)
+    del request.session['promotions_temp']
+    restants = eleves_a_traiter(ancienne_annee).count()
+    messages.success(request,
+        f"✅ {stats['promus']} promus, {stats['redoublants']} redoublants vers {nouvelle_annee.nom}, "
+        f"{stats['sorties']} sorties ({stats['ignores']} ignorés). Il reste {restants} élèves à traiter en {ancienne_annee.nom}.")
+    return redirect('promotion_planning')
+
+
+@transaction.atomic
+def cloturer_annee_scolaire(request):
+    if request.method != 'POST':
+        return redirect('promotion_dashboard')
+    annee = SessionYearModel.get_current_session()
+    if not annee:
+        messages.error(request, "Aucune année scolaire en cours")
+        return redirect('promotion_dashboard')
+    restants = eleves_a_traiter(annee).count()
+    if restants:
+        messages.error(request, f"Impossible : {restants} élèves ne sont pas encore promus en {annee.nom}.")
+        return redirect('promotion_planning')
+    hist = PromotionHistorique.objects.filter(ancienne_annee=annee)
+    ArchiveAnnee.objects.update_or_create(annee_scolaire=annee, defaults={
+        'eleves_promus': hist.exclude(operation__in=['redoublement', 'sortie']).count(),
+        'eleves_redoublants': hist.filter(operation='redoublement').count()})
+    annee.is_complete = True
+    annee.save(update_fields=['is_complete'])
+    messages.success(request, f"Année {annee.nom} clôturée.")
+    return redirect('promotion_dashboard')
 
 
 def voir_historique_promotions(request):

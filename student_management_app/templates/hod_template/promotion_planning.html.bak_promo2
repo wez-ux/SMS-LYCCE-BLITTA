@@ -1,0 +1,477 @@
+{% extends 'hod_template/base_template.html' %}
+{% block page_title %}Planification des Promotions{% endblock %}
+{% block main_content %}
+
+<div class="container-fluid">
+    <div class="row mb-3">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title">Planification des promotions - {{ current_year.nom }}</h3>
+                </div>
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>Sélectionner une classe</label>
+                                <select class="form-control" id="selectClasse">
+                                    <option value="">-- Choisir une classe --</option>
+                                    {% for classe in classes %}
+                                        <option value="{{ classe.id }}" data-annee="{{ current_year.id }}">
+                                            {{ classe.classe_name }} ({{ classe.nb_eleves }} élèves)
+                                        </option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="alert alert-info">
+                                <h5><i class="fas fa-info-circle"></i> Instructions</h5>
+                                <p>1. Sélectionnez une classe</p>
+                                <p>2. Définissez la nouvelle classe pour chaque élève</p>
+                                <p>3. Sauvegardez le planning</p>
+                                <p>4. Téléchargez une sauvegarde avant d'exécuter</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Liste des élèves -->
+    <div class="row" id="elevesSection" style="display: none;">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-header">
+                    <h3 class="card-title" id="titreClasse"></h3>
+                    <div class="card-tools">
+                        <button class="btn btn-sm btn-success" onclick="sauvegarderPromotions()">
+                            <i class="fas fa-save"></i> Sauvegarder
+                        </button>
+                        <button class="btn btn-sm btn-primary" onclick="genererRapport()">
+                            <i class="fas fa-file-csv"></i> Exporter CSV
+                        </button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <div class="table-responsive">
+                        <table class="table table-bordered table-striped" id="tableEleves">
+                            <thead>
+                                <tr>
+                                    <th>Nom</th>
+                                    <th>Matricule</th>
+                                    <th>Genre</th>
+                                    <th>Classe actuelle</th>
+                                    <th class="text-center">Moy. annuelle</th>
+                                    <th>Nouvelle classe</th>
+                                    <th>Opération</th>
+                                    <th>Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tbodyEleves">
+                                <!-- Rempli par JavaScript -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <div class="card-footer">
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>Action globale pour tous les élèves</label>
+                                <div class="input-group">
+                                    <select class="form-control" id="actionGlobale">
+                                        <option value="">-- Action globale --</option>
+                                        <option value="promotion">Promotion normale</option>
+                                        <option value="redoublement">Redoublement</option>
+                                        <option value="changement">Changement de classe</option>
+                                        <option value="sortie">Sortie (quitte l'établissement)</option>
+                                    </select>
+                                    <div class="input-group-append">
+                                        <button class="btn btn-outline-primary" onclick="appliquerActionGlobale()">
+                                            Appliquer
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 text-right">
+                            <div id="sauvegardeStatus" class="alert" style="display: none;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Actions finales -->
+    <div class="row mt-4" id="actionsFinales" style="display: none;">
+        <div class="col-12">
+            <div class="card card-danger">
+                <div class="card-header">
+                    <h3 class="card-title">Exécution de la promotion</h3>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-warning">
+                        <h4><i class="fas fa-exclamation-triangle"></i> AVERTISSEMENT</h4>
+                        <p>Cette opération va :</p>
+                        <ol>
+                            <li>Inscrire les élèves promus et redoublants dans leur nouvelle classe pour l'année scolaire suivante</li>
+                            <li>Enregistrer les élèves sortants (ils restent archivés dans {{ current_year.nom }})</li>
+                            <li>Conserver toutes les notes et moyennes de {{ current_year.nom }}</li>
+                        </ol>
+                        <p>L'année {{ current_year.nom }} sera clôturée séparément, depuis le tableau de bord, une fois toutes les classes traitées.</p>
+                        <p class="mb-0">
+                            <strong>Assurez-vous d'avoir téléchargé une sauvegarde complète avant de continuer !</strong>
+                        </p>
+                    </div>
+                    
+                    <div class="row">
+                        <div class="col-md-4">
+                            <a href="{% url 'download_backup' %}" class="btn btn-success btn-block btn-lg">
+                                <i class="fas fa-download"></i> Télécharger Backup
+                            </a>
+                        </div>
+                        <div class="col-md-4">
+                            <form method="post" action="{% url 'executer_promotion' %}" id="formExecuter">
+                                {% csrf_token %}
+                                <button type="button" class="btn btn-danger btn-block btn-lg" 
+                                        onclick="confirmerExecution()">
+                                    <i class="fas fa-play"></i> Exécuter la promotion
+                                </button>
+                            </form>
+                        </div>
+                        <div class="col-md-4">
+                            <a href="{% url 'promotion_dashboard' %}" class="btn btn-secondary btn-block btn-lg">
+                                <i class="fas fa-times"></i> Annuler
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Nouvelle classe -->
+<div class="modal fade" id="modalNouvelleClasse" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">Choisir la nouvelle classe</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <div class="modal-body">
+                <div class="form-group" id="groupeNouvelleClasse">
+                    <label>Nouvelle classe pour : <span id="nomEleveModal"></span></label>
+                    <select class="form-control" id="selectNouvelleClasse">
+                        <option value="">-- Choisir une classe --</option>
+                        {% for classe in classes_disponibles %}
+                            <option value="{{ classe.id }}">{{ classe.classe_name }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label>Type d'opération</label>
+                    <select class="form-control" id="selectOperation">
+                        <option value="promotion">Promotion normale</option>
+                        <option value="redoublement">Redoublement</option>
+                        <option value="changement_classe">Changement de classe</option>
+                        <option value="sortie">Sortie (quitte l'établissement)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <input type="hidden" id="eleveIdModal">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Annuler</button>
+                <button type="button" class="btn btn-primary" onclick="appliquerNouvelleClasse()">Appliquer</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block custom_js %}
+<script>
+let promotionsData = [];
+let classeActuelleId = null;
+let anneeActuelleId = null;
+let classeActuelleNom = null;
+
+$(document).ready(function() {
+    $('#selectOperation').change(function() {
+        $('#groupeNouvelleClasse').toggle($(this).val() !== 'sortie');
+    });
+
+    $('#selectClasse').change(function() {
+        const classeId = $(this).val();
+        if (!classeId) {
+            $('#elevesSection').hide();
+            $('#actionsFinales').hide();
+            return;
+        }
+        
+        const option = $(this).find('option:selected');
+        classeActuelleId = classeId;
+        anneeActuelleId = option.data('annee');
+        classeActuelleNom = option.text().split(' (')[0];
+        
+        chargerElevesClasse(classeId, anneeActuelleId);
+    });
+});
+
+function chargerElevesClasse(classeId, anneeId) {
+    $('#titreClasse').html(`Élèves de ${classeActuelleNom}`);
+    $('#tbodyEleves').html('<tr><td colspan="8" class="text-center"><i class="fas fa-spinner fa-spin"></i> Chargement...</td></tr>');
+    
+    $.ajax({
+        url: '{% url "get_eleves_classe" %}',
+        data: {
+            'classe_id': classeId,
+            'annee_id': anneeId
+        },
+        success: function(response) {
+            if (response.eleves && response.eleves.length > 0) {
+                afficherEleves(response.eleves);
+                $('#elevesSection').show();
+            } else {
+                $('#tbodyEleves').html('<tr><td colspan="8" class="text-center text-muted">Aucun élève trouvé</td></tr>');
+            }
+        },
+        error: function() {
+            $('#tbodyEleves').html('<tr><td colspan="8" class="text-center text-danger">Erreur de chargement</td></tr>');
+        }
+    });
+}
+
+function afficherEleves(eleves) {
+    let html = '';
+    promotionsData = [];
+    
+    eleves.forEach(function(eleve, index) {
+        html += `
+        <tr id="row-${eleve.id}">
+            <td>${eleve.nom}</td>
+            <td>${eleve.matricule}</td>
+            <td>${eleve.genre}</td>
+            <td>${eleve.classe_actuelle}</td>
+            <td class="text-center">${formatMoyenne(eleve)}</td>
+            <td id="nouvelleClasse-${eleve.id}">
+                <span class="text-muted">Non défini</span>
+            </td>
+            <td id="operation-${eleve.id}">
+                <span class="badge badge-secondary">-</span>
+            </td>
+            <td>
+                <button class="btn btn-sm btn-primary" onclick="ouvrirModalClasse(${eleve.id}, '${eleve.nom}')">
+                    <i class="fas fa-edit"></i> Définir
+                </button>
+                <button class="btn btn-sm btn-danger" onclick="supprimerPromotion(${eleve.id})">
+                    <i class="fas fa-times"></i> Supprimer
+                </button>
+            </td>
+        </tr>`;
+        
+        promotionsData.push({
+            eleve_id: eleve.id,
+            nom: eleve.nom,
+            matricule: eleve.matricule,
+            classe_actuelle: eleve.classe_actuelle,
+            nouvelle_classe_id: null,
+            nouvelle_classe: null,
+            operation: null
+        });
+    });
+    
+    $('#tbodyEleves').html(html);
+}
+
+function formatMoyenne(eleve) {
+    if (eleve.moyenne_annuelle === null || eleve.moyenne_annuelle === undefined) {
+        return '<span class="text-muted">—</span>';
+    }
+    const couleur = eleve.moyenne_annuelle >= 10 ? 'badge-success' : 'badge-danger';
+    const rang = eleve.rang_annuel ? `<br><small class="text-muted">Rang : ${eleve.rang_annuel}</small>` : '';
+    return `<span class="badge ${couleur}" style="font-size:0.95em">${eleve.moyenne_annuelle.toFixed(2)}</span>${rang}`;
+}
+
+function marquerSortie(promo) {
+    promo.nouvelle_classe_id = null;
+    promo.nouvelle_classe = 'Sortie';
+    promo.operation = 'sortie';
+    $(`#nouvelleClasse-${promo.eleve_id}`).html('<span class="text-muted">— (quitte l\'établissement)</span>');
+    $(`#operation-${promo.eleve_id}`).html('<span class="badge badge-dark">Sortie</span>');
+}
+
+function promotionValide(p) {
+    return p.operation === 'sortie' || (p.operation && p.nouvelle_classe_id);
+}
+
+function ouvrirModalClasse(eleveId, nomEleve) {
+    $('#eleveIdModal').val(eleveId);
+    $('#nomEleveModal').text(nomEleve);
+    $('#selectNouvelleClasse').val('');
+    $('#selectOperation').val('promotion');
+    $('#groupeNouvelleClasse').show();
+    $('#modalNouvelleClasse').modal('show');
+}
+
+function appliquerNouvelleClasse() {
+    const eleveId = $('#eleveIdModal').val();
+    const nouvelleClasseId = $('#selectNouvelleClasse').val();
+    const operation = $('#selectOperation').val();
+    const nouvelleClasseNom = $('#selectNouvelleClasse option:selected').text();
+    
+    if (operation === 'sortie') {
+        const promo = promotionsData.find(p => p.eleve_id == eleveId);
+        if (promo) marquerSortie(promo);
+        $('#modalNouvelleClasse').modal('hide');
+        $('#actionsFinales').show();
+        return;
+    }
+    
+    if (!nouvelleClasseId) {
+        alert('Veuillez sélectionner une classe');
+        return;
+    }
+    
+    // Mettre à jour le tableau
+    $(`#nouvelleClasse-${eleveId}`).html(`<strong>${nouvelleClasseNom}</strong>`);
+    
+    let badgeClass = 'badge-success';
+    let operationText = 'Promotion';
+    if (operation === 'redoublement') {
+        badgeClass = 'badge-warning';
+        operationText = 'Redoublement';
+    } else if (operation === 'changement_classe') {
+        badgeClass = 'badge-info';
+        operationText = 'Changement';
+    }
+    
+    $(`#operation-${eleveId}`).html(`<span class="badge ${badgeClass}">${operationText}</span>`);
+    
+    // Mettre à jour les données
+    const index = promotionsData.findIndex(p => p.eleve_id == eleveId);
+    if (index !== -1) {
+        promotionsData[index].nouvelle_classe_id = nouvelleClasseId;
+        promotionsData[index].nouvelle_classe = nouvelleClasseNom;
+        promotionsData[index].operation = operation;
+    }
+    
+    $('#modalNouvelleClasse').modal('hide');
+    $('#actionsFinales').show();
+}
+
+function supprimerPromotion(eleveId) {
+    if (confirm('Supprimer la promotion de cet élève ?')) {
+        $(`#nouvelleClasse-${eleveId}`).html('<span class="text-muted">Non défini</span>');
+        $(`#operation-${eleveId}`).html('<span class="badge badge-secondary">-</span>');
+        
+        const index = promotionsData.findIndex(p => p.eleve_id == eleveId);
+        if (index !== -1) {
+            promotionsData[index].nouvelle_classe_id = null;
+            promotionsData[index].nouvelle_classe = null;
+            promotionsData[index].operation = null;
+        }
+    }
+}
+
+function appliquerActionGlobale() {
+    const action = $('#actionGlobale').val();
+    const nouvelleClasseId = $('#selectClasse').val(); // Même classe par défaut
+    
+    if (!action) {
+        alert('Veuillez sélectionner une action');
+        return;
+    }
+    
+    if (action === 'sortie' && confirm(`Tous les élèves de ${classeActuelleNom} quittent l'établissement ?`)) {
+        promotionsData.forEach(marquerSortie);
+    }
+    
+    if (action === 'redoublement' && confirm(`Tous les élèves vont redoubler dans ${classeActuelleNom} ?`)) {
+        promotionsData.forEach(function(promo) {
+            promo.nouvelle_classe_id = classeActuelleId;
+            promo.nouvelle_classe = classeActuelleNom;
+            promo.operation = 'redoublement';
+            
+            $(`#nouvelleClasse-${promo.eleve_id}`).html(`<strong>${classeActuelleNom}</strong>`);
+            $(`#operation-${promo.eleve_id}`).html('<span class="badge badge-warning">Redoublement</span>');
+        });
+    }
+    
+    $('#actionsFinales').show();
+}
+
+function sauvegarderPromotions() {
+    const promotionsValides = promotionsData.filter(promotionValide);
+    
+    if (promotionsValides.length === 0) {
+        showAlert('warning', 'Aucune promotion à sauvegarder');
+        return;
+    }
+    
+    $.ajax({
+        url: '{% url "sauvegarder_promotion" %}',
+        method: 'POST',
+        contentType: 'application/json',
+        data: JSON.stringify({
+            classe_id: classeActuelleId,
+            annee_id: anneeActuelleId,
+            promotions: promotionsValides
+        }),
+        headers: {
+            'X-CSRFToken': getCookie('csrftoken')
+        },
+        success: function(response) {
+            showAlert('success', `${response.count} promotions sauvegardées avec succès`);
+            $('#actionsFinales').show();
+        },
+        error: function(xhr) {
+            showAlert('danger', 'Erreur lors de la sauvegarde');
+        }
+    });
+}
+
+function genererRapport() {
+    window.location.href = '{% url "generer_rapport_promotion" %}';
+}
+
+function confirmerExecution() {
+    if (promotionsData.filter(promotionValide).length === 0) {
+        alert('Aucune promotion définie');
+        return;
+    }
+    
+    if (confirm(`⚠️ DERNIER AVERTISSEMENT\n\nÊtes-vous ABSOLUMENT sûr de vouloir exécuter la promotion ?\n\nLes élèves seront inscrits dans l'année suivante (ou enregistrés comme sortis).\nLes notes sont conservées.\n\nAvez-vous bien cliqué sur « Sauvegarder » avant ?`)) {
+        $('#formExecuter').submit();
+    }
+}
+
+function showAlert(type, message) {
+    const alert = $('#sauvegardeStatus');
+    alert.removeClass('alert-success alert-warning alert-danger').addClass(`alert-${type} alert`);
+    alert.html(message).show();
+    setTimeout(() => alert.fadeOut(), 3000);
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}

@@ -77,6 +77,7 @@ urlpatterns = [
     path('promotion/historique/', HodViews.voir_historique_promotions, name='historique_promotions'),
     path('promotion/rapport-archive/<int:archive_id>/', HodViews.download_archive_rapport, name='download_archive_rapport'),
     path('promotion/annuler/', HodViews.annuler_derniere_promotion, name='annuler_promotion'),
+    path('promotion/cloturer-annee/', HodViews.cloturer_annee_scolaire, name='cloturer_annee'),
 
     path('generate_bulletin_pdf/<int:trimestre_id>/<int:eleve_id>/', HodViews.generate_bulletin_pdf, name='generate_bulletin_pdf'),
     path('resultat_classe_pdf/<int:trimestre_id>/<int:classe_id>/', HodViews.resultat_classe_pdf, name='resultat_classe_pdf'),

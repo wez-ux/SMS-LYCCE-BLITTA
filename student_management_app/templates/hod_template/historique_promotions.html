@@ -94,6 +94,8 @@
                                                     <span class="badge badge-success">Promotion</span>
                                                 {% elif hist.operation == 'redoublement' %}
                                                     <span class="badge badge-warning">Redoublement</span>
+                                                {% elif hist.operation == 'sortie' %}
+                                                    <span class="badge badge-dark">Sortie</span>
                                                 {% else %}
                                                     <span class="badge badge-info">{{ hist.operation }}</span>
                                                 {% endif %}

@@ -157,9 +157,13 @@
                             </button>
                         </div>
                         <div class="col-md-4">
-                            <a href="#" class="btn btn-secondary btn-block disabled">
-                                <i class="fas fa-cogs"></i> Paramètres avancés
-                            </a>
+                            <form method="post" action="{% url 'cloturer_annee' %}"
+                                  onsubmit="return confirm('Clôturer définitivement l\'année en cours ? Tous les élèves doivent avoir été promus.');">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-danger btn-block">
+                                    <i class="fas fa-lock"></i> Clôturer l'année en cours
+                                </button>
+                            </form>
                         </div>
                     </div>
                 </div>
