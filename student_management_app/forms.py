@@ -276,7 +276,19 @@ class EtablissementForm(forms.ModelForm):
             }),
             'nom_etablissement': forms.TextInput(attrs={
                 'class': 'form-control',
-                'placeholder': 'Nom de l\'établissement'
+                'placeholder': 'Ex : LYCÉE DE SOTOUBOUA'
+            }),
+            'ville': forms.TextInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'Ex : SOTOUBOUA'
+            }),
+            'logo': forms.ClearableFileInput(attrs={
+                'class': 'form-control-file',
+                'accept': 'image/*'
+            }),
+            'background_image': forms.ClearableFileInput(attrs={
+                'class': 'form-control-file',
+                'accept': 'image/*'
             }),
             'devise': forms.TextInput(attrs={
                 'class': 'form-control',
@@ -315,7 +327,17 @@ class EtablissementForm(forms.ModelForm):
             }),
         }
         labels = {
-            'opacite_background': 'Opacité du fond (%)',
+            'ministere': 'Ministère',
+            'direction_regionale': 'Direction régionale',
+            'inspection': 'Inspection',
+            'republique': 'République',
+            'devise': 'Devise',
+            'telephone': 'Téléphone',
+            'adresse': 'Adresse',
+            'email': 'Email (pied de page des documents)',
+            'logo': "Logo de l'établissement",
+            'texte_filigrane': 'Texte en filigrane (laisser vide pour aucun)',
+            'opacite_background': 'Atténuation du fond (0.1 à 1)',
             'couleur_principale': 'Couleur principale',
         }
 
@@ -347,38 +369,38 @@ class ParametreDocumentForm(forms.ModelForm):
     # Informations de l'établissement
     ministere = forms.CharField(
         label="Ministère",
-        initial="MINISTERE DE L'EDUCATION NATIONALE",
+        initial=lambda: Etablissement.get_solo().ministere,
         max_length=200
     )
     
     direction = forms.CharField(
         label="Direction Régionale",
-        initial="DIRECTION REGIONALE DE L'EDUCATION, CENTRALE",
+        initial=lambda: Etablissement.get_solo().direction_regionale,
         max_length=200
     )
     
     inspection = forms.CharField(
         label="Inspection",
-        initial="INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA",
+        initial=lambda: Etablissement.get_solo().inspection,
         max_length=200
     )
     
     nom_lycee = forms.CharField(
         label="Nom du Lycée",
-        initial="LYCÉE BLITTA",
+        initial=lambda: Etablissement.get_solo().nom_etablissement,
         max_length=100
     )
     
     # Informations personnalisées
     texte_footer = forms.CharField(
         label="Texte du pied de page",
-        initial="mangamanawezou@gmail.com",
+        initial=lambda: Etablissement.get_solo().email,
         max_length=200
     )
     
     texte_cache = forms.CharField(
         label="Texte en filigrane",
-        initial="LYWARA",
+        initial=lambda: Etablissement.get_solo().texte_filigrane,
         max_length=100
     )
     

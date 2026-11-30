@@ -9,6 +9,7 @@ import qrcode
 from io import BytesIO
 from django.core.files import File
 from decimal import Decimal
+import os
 
 # Create your models here. statistique
 
@@ -17,24 +18,39 @@ from django.contrib.auth.models import User
 from django.core.validators import MinValueValidator, MaxValueValidator
 
 class Etablissement(models.Model):
+    """
+    Identité de l'établissement (nom, logo, en-têtes des documents...).
+    Une seule ligne est utilisée : voir Etablissement.get_solo().
+    Tout se modifie depuis l'interface : menu « Configuration ».
+    """
     # Informations ministère
     ministere = models.CharField(
-        max_length=200, 
+        max_length=200,
         default="MINISTERE DE L'EDUCATION NATIONALE"
     )
     direction_regionale = models.CharField(
-        max_length=200, 
-        default="DIRECTION REGIONALE DE L'EDUCATION, CENTRALE"
+        max_length=200,
+        default="DIRECTION REGIONALE DE L'EDUCATION",
+        blank=True,
     )
     inspection = models.CharField(
         max_length=200,
-        default="INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA"
+        default="INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL",
+        blank=True,
     )
-    
+
     # Informations établissement
     nom_etablissement = models.CharField(
+        "Nom de l'établissement",
         max_length=100,
-        default="LYCÉE DE BLITTA"
+        default="MON ÉTABLISSEMENT"
+    )
+    ville = models.CharField(
+        "Ville",
+        max_length=100,
+        blank=True,
+        default="",
+        help_text="Utilisée pour « Fait à ..., le ... » sur les documents",
     )
     devise = models.CharField(
         max_length=100,
@@ -44,24 +60,26 @@ class Etablissement(models.Model):
         max_length=100,
         default="REPUBLIQUE TOGOLAISE"
     )
-    
+
     # Coordonnées
-    email = models.EmailField(
-        default="mangamanawezou@gmail.com"
-    )
+    email = models.EmailField(blank=True, default="")
     telephone = models.CharField(max_length=20, blank=True)
     adresse = models.TextField(blank=True)
-    
-    # Fichiers
+
+    # Fichiers (facultatifs : un logo neutre est utilisé à défaut)
     logo = models.ImageField(
         upload_to='etablissement/logos/',
-        default='dist/img/logo.jpg'
+        blank=True,
+        default='',
     )
     background_image = models.ImageField(
+        "Image de fond des documents",
         upload_to='etablissement/backgrounds/',
-        default='dist/img/logo.jpg'
+        blank=True,
+        default='',
+        help_text="Facultatif : le logo est utilisé à défaut",
     )
-    
+
     # Paramètres visuels
     couleur_principale = models.CharField(
         max_length=7,
@@ -74,19 +92,76 @@ class Etablissement(models.Model):
     )
     texte_filigrane = models.CharField(
         max_length=100,
-        default="LYWARA"
+        blank=True,
+        default=""
     )
-    
+
     # Dates
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
-    
+
+    # Logo neutre utilisé quand aucun logo n'a été téléversé (fichier statique)
+    LOGO_PAR_DEFAUT = 'dist/img/RT.png'
+
     class Meta:
         verbose_name = "Établissement"
         verbose_name_plural = "Établissements"
-    
+
     def __str__(self):
         return self.nom_etablissement
+
+    @classmethod
+    def get_solo(cls):
+        """Retourne l'établissement configuré (le crée avec les valeurs par défaut s'il n'existe pas)."""
+        etablissement = cls.objects.order_by('id').first()
+        if etablissement is None:
+            etablissement = cls.objects.create()
+        return etablissement
+
+    @staticmethod
+    def _chemin_fichier(champ):
+        try:
+            if champ and champ.name:
+                chemin = champ.path
+                if os.path.exists(chemin):
+                    return chemin
+        except Exception:
+            pass
+        return None
+
+    @property
+    def logo_path(self):
+        """Chemin disque du logo (pour ReportLab), avec repli sur le logo neutre."""
+        from django.contrib.staticfiles import finders
+        return self._chemin_fichier(self.logo) or finders.find(self.LOGO_PAR_DEFAUT)
+
+    @property
+    def background_path(self):
+        """Chemin disque de l'image de fond des documents (repli : logo)."""
+        return self._chemin_fichier(self.background_image) or self.logo_path
+
+    @property
+    def a_un_logo(self):
+        return self._chemin_fichier(self.logo) is not None
+
+    @property
+    def ville_affichage(self):
+        return (self.ville or "").strip().upper()
+
+    def fait_a(self, date_texte):
+        """« BLITTA, le 12-Jan-2026 » (ou « Le 12-Jan-2026 » si la ville n'est pas renseignée)."""
+        if self.ville_affichage:
+            return f"{self.ville_affichage}, le {date_texte}"
+        return f"Le {date_texte}"
+
+    @property
+    def couleur_rgb(self):
+        try:
+            h = (self.couleur_principale or '').lstrip('#')
+            return tuple(int(h[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        except (ValueError, IndexError):
+            return (0.1, 0.8, 0.1)
+
 
 class ParametreDocument(models.Model):
     TYPE_DOCUMENT = [

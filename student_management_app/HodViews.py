@@ -65,7 +65,14 @@ import decimal
 from django.db.models import Exists, OuterRef
 
 
-school_name = "LYCEE DE SOTUBOUA"
+def get_etablissement():
+    """Établissement configuré (nom, ville, logo...) - menu « Configuration »."""
+    from .models import Etablissement
+    return Etablissement.get_solo()
+
+
+def nom_etablissement():
+    return get_etablissement().nom_etablissement
 
 def admin_home(request):
     student_count1=Students.objects.all().count()
@@ -331,7 +338,7 @@ def list_eleve_examen_generate_pdf(request, examen_blanc_id):
     
     heading_style = getSampleStyleSheet()['Heading2']
     heading_style.alignment = 1  # 0=Left, 1=Center, 2=Right
-    elements.append(Paragraph(school_name, heading_style))
+    elements.append(Paragraph(nom_etablissement(), heading_style))
     elements.append(Paragraph("Liste des élèves du " + examen_blanc.nom, getSampleStyleSheet()['Heading1']))
     elements.append(table)
     
@@ -1713,7 +1720,7 @@ def list_de_note_classe(request, classe_id):
     elements = []
     heading_style = getSampleStyleSheet()['Heading2']
     heading_style.alignment = 1
-    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
+    elements.append(Paragraph(nom_etablissement(), heading_style))
     elements.append(Paragraph("Matière: "))
     elements.append(Paragraph("Coefficient: "))
     elements.append(Paragraph("Professeur: "))
@@ -1721,7 +1728,8 @@ def list_de_note_classe(request, classe_id):
     elements.append(table)
     footing_style = getSampleStyleSheet()['Heading3']
     footing_style.alignment = 2
-    elements.append(Paragraph("Fait à BLITTA le : ", footing_style))
+    _ville = get_etablissement().ville_affichage
+    elements.append(Paragraph(f"Fait à {_ville} le : " if _ville else "Fait le : ", footing_style))
     elements.append(Paragraph("   ", footing_style))
     elements.append(Paragraph("   ", footing_style))
     elements.append(Paragraph("Signature", footing_style))
@@ -1805,7 +1813,7 @@ def list_eleve_classe_generate_pdf(request, classe_id):
     # elements.append(img)
     heading_style = getSampleStyleSheet()['Heading2']
     heading_style.alignment = 1  # 0=Left, 1=Center, 2=Right
-    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
+    elements.append(Paragraph(nom_etablissement(), heading_style))
     elements.append(Paragraph("Liste des élèves de la Classe de " + classe.classe_name, getSampleStyleSheet()['Heading1']))
     elements.append(table)
     elements.append(Paragraph("TITULAIRE: "+ classe.titulaire.admin.first_name, heading_style))
@@ -1855,7 +1863,7 @@ def generate_professeur_list_pdf(request):
     elements = []
     heading_style = getSampleStyleSheet()['Heading2']
     heading_style.alignment = 1  # 0=Left, 1=Center, 2=Right
-    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
+    elements.append(Paragraph(nom_etablissement(), heading_style))
     elements.append(Paragraph("Liste des Professeurs ", getSampleStyleSheet()['Heading1']))
     elements.append(table)
     
@@ -4192,7 +4200,7 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
     # Obtenir la date d'aujourd'hui
     dt = date.today().strftime("%d-%b-%Y")
 
-    c.drawString(4.8 * inch, 1 * inch, "BLITTA, le " + dt)
+    c.drawString(4.8 * inch, 1 * inch, get_etablissement().fait_a(dt))
 
     c.setFont("Helvetica-Oblique", 12)
     c.drawString(5.3 * inch, 0.6 * inch, "Le Proviseur")
@@ -4545,11 +4553,9 @@ def generate_bulletin_pdf1(request, trimestre_id, eleve_id):
     table.drawOn(c, 4.8*inch, 8.5*inch,)
     
     # Récupérer le chemin de l'image de profil de l'élève
-    image_path = settings.BASE_DIR / eleve.profile_pic.name
-    # Vérifier si le fichier existe
-    if not os.path.exists(image_path):
-        raise OSError(f"Cannot open resource: {image_path}")
-    
+    from .media_utils import chemin_media
+    image_path = chemin_media(eleve.profile_pic.name if eleve.profile_pic else None)
+
     if image_path:
         # Dessiner l'image sur le PDF
         c.drawImage(image_path, 5.5 * inch, 6.8 * inch, width=100, height=120)
@@ -4654,7 +4660,7 @@ def generate_bulletin_pdf1(request, trimestre_id, eleve_id):
     # Obtenir la date d'aujourd'hui
     dt = date.today().strftime("%d-%b-%Y")
 
-    c.drawString(4.8 * inch, 1 * inch, "BLITTA, le " + dt)
+    c.drawString(4.8 * inch, 1 * inch, get_etablissement().fait_a(dt))
 
     c.setFont("Helvetica-Oblique", 12)
     c.drawString(5.3 * inch, 0.6 * inch, "Le Proviseur")
@@ -5073,7 +5079,7 @@ def generate_bulletin_pdf2(request, trimestre_id, eleve_id):
     # Obtenir la date d'aujourd'hui
     dt = date.today().strftime("%d-%b-%Y")
 
-    c.drawString(4.8 * inch, 1 * inch, "BLITTA, le " + dt)
+    c.drawString(4.8 * inch, 1 * inch, get_etablissement().fait_a(dt))
 
     c.setFont("Helvetica-Oblique", 12)
     c.drawString(5.3 * inch, 0.6 * inch, "Le Proviseur")
@@ -5608,10 +5614,12 @@ from .forms import EtablissementForm, ParametreDocumentForm
 
 @login_required
 def etablissement_config(request):
-    # Récupère ou crée l'établissement
-    etablissement, created = Etablissement.objects.get_or_create(
-        id=1  # Vous pouvez adapter pour gérer plusieurs établissements
-    )
+    """Page « Configuration » : nom, ville, logo, en-têtes des documents."""
+    if str(getattr(request.user, 'user_type', '')) != "1":
+        messages.error(request, "Seul l'administrateur peut modifier la configuration de l'établissement.")
+        return redirect('admin_home')
+
+    etablissement = Etablissement.get_solo()
     
     if request.method == 'POST':
         form = EtablissementForm(request.POST, request.FILES, instance=etablissement)
@@ -5619,6 +5627,7 @@ def etablissement_config(request):
             form.save()
             messages.success(request, 'Configuration enregistrée avec succès!')
             return redirect('etablissement_config')
+        messages.error(request, "Certaines informations sont invalides, vérifiez le formulaire.")
     else:
         form = EtablissementForm(instance=etablissement)
     
@@ -5636,7 +5645,7 @@ def parametre_document_list(request):
 
 @login_required
 def parametre_document_create(request):
-    etablissement = get_object_or_404(Etablissement, id=1)
+    etablissement = Etablissement.get_solo()
     
     if request.method == 'POST':
         form = ParametreDocumentForm(request.POST)
@@ -5687,7 +5696,7 @@ def parametre_document_delete(request, pk):
 @login_required
 def preview_document(request):
     """Aperçu du document avec les paramètres actuels"""
-    etablissement = get_object_or_404(Etablissement, id=1)
+    etablissement = Etablissement.get_solo()
     return render(request, 'hod_template/preview_document.html', {
         'etablissement': etablissement
     })
@@ -5729,296 +5738,99 @@ from reportlab.pdfgen import canvas
 from .models import Etablissement, ParametreDocument
 from datetime import date
 
-def my_temp1(c, parametre_id=None):
+def _filigrane_actif(parametre_id):
+    """Le filigrane est affiché sauf si le paramètre de document demandé le désactive."""
+    if isinstance(parametre_id, int) or (isinstance(parametre_id, str) and parametre_id.isdigit()):
+        parametres = ParametreDocument.objects.filter(id=int(parametre_id)).first()
+        if parametres is not None:
+            return parametres.filigrane_active
+    return True
+
+
+def my_temp(c, parametre_id=None, custom_data=None, logo_x=2.9):
     """
-    Génère un document exactement comme my_temp(c) mais avec les données de la base
+    En-tête / pied de page / filigrane des documents PDF (bulletins...).
+    Toutes les informations viennent de la configuration de l'établissement
+    (menu « Configuration ») : nom, logo, inspection, couleur, filigrane...
     """
-    # Récupérer l'établissement
-    etablissement = Etablissement.objects.first()
-    
-    # Récupérer les paramètres du document
-    if parametre_id:
-        parametres = ParametreDocument.objects.get(id=parametre_id)
-    else:
-        parametres = ParametreDocument.objects.first()
-    
+    etablissement = get_etablissement()
+
     # Utilisation du format A4
     width, height = A4
-    
-    # Chemin de l'image d'arrière-plan
-    background_image_path = None
-    if etablissement.background_image:
-        background_image_path = etablissement.background_image.path
-    else:
-        # Fallback vers l'image statique si pas d'image configurée
-        background_image_path = finders.find('dist/img/logo.jpg')
-    
-    # Dessiner l'image d'arrière-plan
-    background_image = ImageReader(background_image_path)
-    c.drawImage(background_image, 0, 0, width=width, height=height, preserveAspectRatio=True)
-    
-    # Dessiner un rectangle semi-transparent par-dessus l'image pour simuler une réduction d'opacité
-    c.setFillColorRGB(1, 1, 1)  # Couleur blanche pour le rectangle
-    c.setFillAlpha(etablissement.opacite_background if etablissement else 0.9)  # Opacité du rectangle depuis la base
-    c.rect(0, 0, width, height, fill=1, stroke=0)
 
-    # Appliquer la translation inch, inch
-    c.translate(inch, inch)
-    
-    # Définir une police de grande taille
-    c.setFont("Helvetica-Bold", 12)
-    c.setFillColorRGB(0, 0, 0)
-    
-    # Texte et autres éléments - utilisant les données de l'établissement
-    ministere = etablissement.ministere if etablissement else "MINISTERE DE L'EDUCATION NATIONALE"
-    c.drawString(-50, 9.5*inch, ministere)
-    
-    c.setFont("Helvetica-Bold", 8)
-    c.line(0.3*inch, 9.4*inch, 1.5*inch, 9.4*inch)
+    # Image d'arrière-plan (image de fond configurée, sinon le logo)
+    background_image_path = etablissement.background_path
+    if background_image_path:
+        background_image = ImageReader(background_image_path)
+        c.drawImage(background_image, 0, 0, width=width, height=height, preserveAspectRatio=True)
 
-    direction = etablissement.direction_regionale if etablissement else "DIRECTION REGIONALE DE L'EDUCATION, CENTRALE"
-    c.drawString(-50, 9.2*inch, direction)
-    
-    c.line(0.3*inch, 9.1*inch, 1.5*inch, 9.1*inch)
-
-    c.setFont("Helvetica", 6)
-    inspection = etablissement.inspection if etablissement else "INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA"
-    c.drawString(-50, 8.9*inch, inspection)
-
-    c.line(0.3*inch, 8.7*inch, 1.5*inch, 8.7*inch)
-
-    c.setFont("Helvetica-Bold", 13)
-    nom_etablissement = etablissement.nom_etablissement if etablissement else "LYCÉE DE BLITTA"
-    c.drawString(-5, 8.5*inch, nom_etablissement)
-    
-    # Choix des couleurs - utiliser la couleur configurée
-    if etablissement and etablissement.couleur_principale:
-        # Convertir hex en RGB
-        color_hex = etablissement.couleur_principale.lstrip('#')
-        color_rgb = tuple(int(color_hex[i:i+2], 16)/255 for i in (0, 2, 4))
-        c.setStrokeColorRGB(*color_rgb)
-    else:
-        c.setStrokeColorRGB(0.1, 0.8, 0.1)  # Vert par défaut
-    
-    # Logo
-    image_path = None
-    if etablissement and etablissement.logo:
-        image_path = etablissement.logo.path
-    else:
-        image_path = finders.find('dist/img/logo.jpg')
-    
-    c.drawImage(image_path, 2.6*inch, 8.3*inch, width=100, height=120)
-    
-    c.setFillColorRGB(0, 0, 0)  # Couleur de la police
-    republique = etablissement.republique if etablissement else 'REPUBLIQUE TOGOLAISE'
-    c.drawString(4.7*inch, 9.5*inch, republique)
-    
-    devise = etablissement.devise if etablissement else 'Travail - Liberté - Patrie'
-    c.drawString(4.8*inch, 9.3*inch, devise)
-
-    c.line(6.1*inch, 9.2*inch, 5.1*inch, 9.2*inch)
-
-    # Date actuelle
-    dt = date.today().strftime("%d-%b-%Y")
-    
-    c.setFont("Helvetica", 8)
-    c.setFillColorRGB(1, 0, 0)  # Couleur de la police rouge
-    
-    # Email depuis la base
-    email = etablissement.email if etablissement else "mangamanawezou@gmail.com"
-    c.drawString(0, -0.9*inch, u"\u00A9" + f" {email}")
-    
-    # Filigrane - uniquement si activé dans les paramètres
-    if parametres and parametres.filigrane_active:
-        c.rotate(45)
-        c.setFillColorCMYK(0, 0, 0, 0.08)  # Couleur de la police
-        c.setFont("Helvetica", 100)
-        filigrane = etablissement.texte_filigrane if etablissement else "LYWARA"
-        c.drawString(2*inch, 1*inch, filigrane)
-        c.rotate(-45)
-
-    return c
-
-
-def my_temp(c, parametre_id=None, custom_data=None):
-    """
-    Version de my_temp() qui utilise les données de la base mais respecte exactement
-    la structure de l'original
-    """
-    # Récupérer l'établissement
-    etablissement = Etablissement.objects.first()
-    
-    # Utilisation du format A4
-    width, height = A4
-    
-    # Image d'arrière-plan
-    # background_image_path = None
-    # if etablissement and etablissement.background_image:
-    #     background_image_path = etablissement.background_image.path
-    # else:
-    #     background_image_path = finders.find('dist/img/logo.jpg')
-
-    background_image_path = finders.find('dist/img/logo.jpg')
-    
-    background_image = ImageReader(background_image_path)
-    c.drawImage(background_image, 0, 0, width=width, height=height, preserveAspectRatio=True)
-    
-    # Rectangle semi-transparent
+    # Rectangle semi-transparent pour atténuer l'arrière-plan
     c.setFillColorRGB(1, 1, 1)
-    opacite = getattr(etablissement, 'opacite_background', 0.9) if etablissement else 0.9
-    c.setFillAlpha(opacite)
+    c.setFillAlpha(etablissement.opacite_background or 0.9)
     c.rect(0, 0, width, height, fill=1, stroke=0)
+    c.setFillAlpha(1)
 
     # Translation inch, inch - TOUJOURS appliquée
     c.translate(inch, inch)
-    
-    # Récupération des valeurs avec fallback aux valeurs d'origine
-    ministere = getattr(etablissement, 'ministere', "MINISTERE DE L'EDUCTION NATIONALE")
-    direction = getattr(etablissement, 'direction_regionale', "DIRECTION REGIONALE DE L'EDUCATION, CENTRALE")
-    inspection = getattr(etablissement, 'inspection', "INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA")
-    nom_etablissement = getattr(etablissement, 'nom_etablissement', "LYCÉE DE BLITTA")
-    republique = getattr(etablissement, 'republique', 'REPUBLIQUE TOGOLAISE')
-    devise = getattr(etablissement, 'devise', 'Travail - Liberté - Patrie')
-    email = getattr(etablissement, 'email', 'mangamanawezou@gmail.com')
-    filigrane = getattr(etablissement, 'texte_filigrane', 'LYWARA')
-    
-    # Police et couleurs - identique à l'original
+
     c.setFont("Helvetica-Bold", 12)
     c.setFillColorRGB(0, 0, 0)
-    c.drawString(-50, 9.5*inch, ministere)
-    
+    c.drawString(-50, 9.5*inch, etablissement.ministere or "")
+
     c.setFont("Helvetica-Bold", 8)
     c.line(0.3*inch, 9.4*inch, 1.5*inch, 9.4*inch)
-    c.drawString(-50, 9.2*inch, direction)
-    
+    c.drawString(-50, 9.2*inch, etablissement.direction_regionale or "")
+
     c.line(0.3*inch, 9.1*inch, 1.5*inch, 9.1*inch)
 
     c.setFont("Helvetica", 6)
-    c.drawString(-50, 8.9*inch, inspection)
+    c.drawString(-50, 8.9*inch, etablissement.inspection or "")
     c.line(0.3*inch, 8.7*inch, 1.5*inch, 8.7*inch)
 
     c.setFont("Helvetica-Bold", 13)
-    c.drawString(-5, 8.5*inch, nom_etablissement)
-    
-    # Couleur du trait
-    if etablissement and etablissement.couleur_principale:
-        color_hex = etablissement.couleur_principale.lstrip('#')
-        color_rgb = tuple(int(color_hex[i:i+2], 16)/255 for i in (0, 2, 4))
-        c.setStrokeColorRGB(*color_rgb)
-    else:
-        c.setStrokeColorRGB(0.1, 0.8, 0.1)
-    
-    # Logo (image_path, 2.6*inch, 8.3*inch, width=100, height=120)
-    # logo_path = None
-    # if etablissement and etablissement.logo:
-    #     logo_path = etablissement.logo.path
-    # else:
-    #     logo_path = finders.find('dist/img/logo.jpg')
+    c.drawString(-5, 8.5*inch, etablissement.nom_etablissement or "")
 
-    logo_path = finders.find('dist/img/logo.jpg')
-    
-    c.drawImage(logo_path, 2.9*inch, 8.3*inch, width=100, height=120)
-    
+    # Couleur des traits
+    c.setStrokeColorRGB(*etablissement.couleur_rgb)
+
+    # Logo
+    logo_path = etablissement.logo_path
+    if logo_path:
+        c.drawImage(logo_path, logo_x*inch, 8.3*inch, width=100, height=120,
+                    preserveAspectRatio=True, mask='auto')
+
     c.setFillColorRGB(0, 0, 0)
-    c.drawString(4.7*inch, 9.5*inch, republique)
-    c.drawString(4.8*inch, 9.3*inch, devise)
+    c.drawString(4.7*inch, 9.5*inch, etablissement.republique or "")
+    c.drawString(4.8*inch, 9.3*inch, etablissement.devise or "")
     c.line(6.1*inch, 9.2*inch, 5.1*inch, 9.2*inch)
 
-    # Date - vous pouvez la personnaliser via custom_data si besoin
-    if custom_data and 'date' in custom_data:
-        dt = custom_data['date']
-    else:
-        dt = date.today().strftime("%d-%b-%Y")
-    
-    c.setFont("Helvetica", 8)
-    c.setFillColorRGB(1, 0, 0)
-    c.drawString(0, -0.9*inch, u"\u00A9" + f" {email}")
-    
-    # Filigrane - vérifier si activé
-    show_filigrane = True
-    if parametre_id:
-        try:
-            parametres = ParametreDocument.objects.get(id=parametre_id)
-            show_filigrane = parametres.filigrane_active
-        except ParametreDocument.DoesNotExist:
-            pass
-    
-    if show_filigrane:
+    # Pied de page : contact
+    contact = etablissement.email or etablissement.telephone
+    if contact:
+        c.setFont("Helvetica", 8)
+        c.setFillColorRGB(1, 0, 0)
+        c.drawString(0, -0.9*inch, u"\u00A9" + f" {contact}")
+
+    # Filigrane
+    if etablissement.texte_filigrane and _filigrane_actif(parametre_id):
         c.rotate(45)
         c.setFillColorCMYK(0, 0, 0, 0.08)
         c.setFont("Helvetica", 100)
-        c.drawString(2*inch, 1*inch, filigrane)
+        c.drawString(2*inch, 1*inch, etablissement.texte_filigrane)
         c.rotate(-45)
 
+    c.setFillColorRGB(0, 0, 0)
     return c
 
+
+def my_temp1(c, parametre_id=None):
+    """Variante utilisée par l'aperçu PDF de la configuration."""
+    return my_temp(c, parametre_id=parametre_id, logo_x=2.6)
 
 
 def my_temp2(c):
-    # Utilisation du format A4
-    width, height = A4
-    
-    # Chemin de l'image d'arrière-plan
-    background_image_path = finders.find('dist/img/logo.jpg')
-    
-    # Dessiner l'image d'arrière-plan
-    background_image = ImageReader(background_image_path)
-    c.drawImage(background_image, 0, 0, width=width, height=height,preserveAspectRatio=True)
-    
-    # Dessiner un rectangle semi-transparent par-dessus l'image pour simuler une réduction d'opacité
-    c.setFillColorRGB(1, 1, 1)  # Couleur blanche pour le rectangle
-    c.setFillAlpha(0.9)  # Opacité du rectangle
-    c.rect(0, 0, width, height, fill=1, stroke=0)
-
-
-    c.translate(inch, inch)
-    # Définir une police de grande taille
-    c.setFont("Helvetica-Bold", 12)
-
-    c.setFillColorRGB(0, 0, 0)     
-    # Texte et autres éléments
-    c.drawString(-50, 9.5*inch, "MINISTERE DE L'EDUCTION NATIONALE")
-    
-    c.setFont("Helvetica-Bold", 8)
-    c.line(0.3*inch, 9.4*inch, 1.5*inch, 9.4*inch)
-
-    c.drawString(-50, 9.2*inch, "DIRECTION REGIONALE DE L'EDUCATION, CENTRALE")
-    
-    c.line(0.3*inch, 9.1*inch, 1.5*inch, 9.1*inch)
-
-    c.setFont("Helvetica", 6)
-    c.drawString(-50, 8.9*inch, "INSPECTION DE L'ENSEIGNEMENT SECONDAIRE GENERAL DE SOTOUBOUA")
-
-    c.line(0.3*inch, 8.7*inch, 1.5*inch, 8.7*inch)
-
-    c.setFont("Helvetica-Bold", 13)
-    c.drawString(-5, 8.5*inch, "LYCÉE DE BLITTA")
-    
-    # Choix des couleurs
-    c.setStrokeColorRGB(0.1, 0.8, 0.1)
-    
-    image_path = finders.find('dist/img/logo.jpg')
-    c.drawImage(image_path, 2.6*inch, 8.3*inch, width=100, height=120)
-    
-    c.setFillColorRGB(0, 0, 0)  # Couleur de la police
-    c.drawString(4.7*inch, 9.5*inch, 'REPUBLIQUE TOGOLAISE')
-    c.drawString(4.8*inch, 9.3*inch, 'Travail - Liberté - Patrie')
-
-    c.line(6.1*inch, 9.2*inch, 5.1*inch, 9.2*inch)
-
-    from datetime import date
-    dt = date.today().strftime("%d-%b-%Y")
-    
-    c.setFont("Helvetica", 8)
-    c.setFillColorRGB(1, 0, 0)  # Couleur de la police
-    c.drawString(0, -0.9*inch, u"\u00A9"+" mangamanawezou@gmail.com")
-    c.rotate(45)
-    c.setFillColorCMYK(0, 0, 0, 0.08)  # Couleur de la police
-    c.setFont("Helvetica", 100)
-    c.drawString(2*inch, 1*inch, "LYWARA")
-    c.rotate(-45)
-
-    return c
+    """Ancienne version codée en dur : utilise désormais la configuration."""
+    return my_temp(c, logo_x=2.6)
 
 
 def download_pdf_preview(request):
@@ -6050,7 +5862,8 @@ def download_pdf_preview(request):
     
     # Créer la réponse HTTP
     response = HttpResponse(pdf, content_type='application/pdf')
-    response['Content-Disposition'] = 'attachment; filename="document_apercu.pdf"'
+    disposition = 'inline' if request.GET.get('inline') else 'attachment'
+    response['Content-Disposition'] = f'{disposition}; filename="document_apercu.pdf"'
     
     return response
 
@@ -6075,15 +5888,17 @@ def generate_student_card_pdf(request, student_id):
 
     # Ajouter la photo de profil
     if student.profile_pic:
-        profile_pic_path = settings.BASE_DIR + student.profile_pic.name
-        profile_pic_full_path = default_storage.path(profile_pic_path)
-        p.drawImage(profile_pic_full_path, 400, 700, width=100, height=100)
+        from .media_utils import chemin_media
+        profile_pic_full_path = chemin_media(student.profile_pic.name)
+        if profile_pic_full_path:
+            p.drawImage(profile_pic_full_path, 400, 700, width=100, height=100)
 
     # Ajouter le QR code
     if student.qr_code:
-        qr_code_path = student.qr_code.name
-        qr_code_full_path = default_storage.path(qr_code_path)
-        p.drawImage(qr_code_full_path, 100, 550, width=100, height=100)
+        from .media_utils import chemin_media
+        qr_code_full_path = chemin_media(student.qr_code.name)
+        if qr_code_full_path:
+            p.drawImage(qr_code_full_path, 100, 550, width=100, height=100)
 
     p.showPage()
     p.save()
@@ -6103,6 +5918,7 @@ def generate_class_student_cards_pdf(request, classe_id):
         annee_scolaire = SessionYearModel.objects.filter(is_complete=False).first()
     
     students = Students.objects.filter(classe_id=classe, annee_scolaire=annee_scolaire).order_by('admin__first_name')
+    etablissement = get_etablissement()
     
     buffer = BytesIO()
     p = canvas.Canvas(buffer, pagesize=A4)
@@ -6134,11 +5950,8 @@ def generate_class_student_cards_pdf(request, classe_id):
         
         # Dessiner la carte
         
-        # Chemin de l'image d'arrière-plan
-        background_image_path = finders.find('dist/img/logo.jpg')
-        
-        # Dessiner l'image d'arrière-plan
-        background_image = ImageReader(background_image_path)
+        # Image d'arrière-plan : celle de l'établissement configuré
+        background_image = ImageReader(etablissement.background_path)
         p.drawImage(background_image, x_offset, y_offset, width=card_width, height=card_height,preserveAspectRatio=True)
         
         # Dessiner un rectangle semi-transparent par-dessus l'image pour simuler une réduction d'opacité
@@ -6155,10 +5968,10 @@ def generate_class_student_cards_pdf(request, classe_id):
         # Ajouter les informations de l'élève
         p.setFillColorRGB(0, 0, 0)
         p.setFont("Helvetica-Bold", 12)
-        p.drawString(x_offset + 80, y_offset + card_height - 20, "REPUBLIQUE TOGOLAISE")
+        p.drawString(x_offset + 80, y_offset + card_height - 20, etablissement.republique or "")
         p.setFillColorRGB(0, 0, 1)
         p.setFont("Helvetica-Bold", 11)
-        p.drawString(x_offset + 105, y_offset + card_height - 30, "Lycée de BLITTA")
+        p.drawCentredString(x_offset + card_width / 2, y_offset + card_height - 30, etablissement.nom_etablissement)
         p.setFillColorRGB(1, 0, 0)
         p.setFont("Helvetica-Bold", 11.5)
         p.drawString(x_offset + 90, y_offset + card_height - 40, "Carte d' Identité Scolaire")
@@ -6185,14 +5998,17 @@ def generate_class_student_cards_pdf(request, classe_id):
         
         # Ajouter la photo de profil
         if student.profile_pic:
-            profile_pic_path = settings.BASE_DIR / student.profile_pic.name
-            profile_pic_full_path = default_storage.path(profile_pic_path)
-            p.drawImage(profile_pic_full_path, x_offset + card_width - 110, y_offset + card_height - 150, width=100, height=100)
+            from .media_utils import chemin_media
+            profile_pic_full_path = chemin_media(student.profile_pic.name)
+            if profile_pic_full_path:
+                p.drawImage(profile_pic_full_path, x_offset + card_width - 110, y_offset + card_height - 150, width=100, height=100)
         
         # Ajouter le QR code
         if student.qr_code:
-            qr_code_full_path = default_storage.path(student.qr_code.name)
-            p.drawImage(qr_code_full_path, x_offset + 10, y_offset + 0, width=60, height=60)
+            from .media_utils import chemin_media
+            qr_code_full_path = chemin_media(student.qr_code.name)
+            if qr_code_full_path:
+                p.drawImage(qr_code_full_path, x_offset + 10, y_offset + 0, width=60, height=60)
         
         student_count += 1
     
@@ -6587,7 +6403,7 @@ def statistique_classe_pdf(request, trimestre_id,classe_id):
 
     heading_style = getSampleStyleSheet()['Heading1']
     heading_style.alignment = 1  # 0=Left, 1=Center, 2=Right
-    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
+    elements.append(Paragraph(nom_etablissement(), heading_style))
     title_style = getSampleStyleSheet()['Heading2']
     title_style.alignment = 1
     elements.append(Paragraph(f"STATISTIQUE de la classe de  {classe.classe_name} du {trimestre_nom}", title_style))
@@ -7252,7 +7068,7 @@ def statistiques_multiclasses_pdf(request):
     styles = getSampleStyleSheet()
     heading_style = styles['Heading1']
     heading_style.alignment = 1
-    elements.append(Paragraph("LYCÉE DE BLITTA", heading_style))
+    elements.append(Paragraph(nom_etablissement(), heading_style))
     
     title_style = styles['Heading2']
     title_style.alignment = 1

@@ -49,3 +49,9 @@ htmlcov/
 # Node
 node_modules/
 npm-debug.log*
+# Bases locales et sauvegardes
+db.sqlite3*
+*.bak_*
+
+# Divers
+Claude outputs/

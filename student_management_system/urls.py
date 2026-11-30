@@ -15,7 +15,8 @@ Including another URLconf
 """
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.urls import path, include
+from django.urls import path, include, re_path
+from django.views.static import serve as media_serve
 from django.views.decorators.csrf import csrf_exempt
 from django.views.generic import TemplateView
 
@@ -34,6 +35,7 @@ urlpatterns = [
     path('admin/', admin.site.urls),
     path('accounts/',include('django.contrib.auth.urls')),
     path('',views.ShowLoginPage,name="show_login"),
+    path('etablissement/logo', views.etablissement_logo, name="etablissement_logo"),
     path('get_user_details', views.GetUserDetails),
     path('logout_user', views.logout_user,name="logout"),
     path('doLogin',views.doLogin,name="do_login"),
@@ -291,3 +293,10 @@ urlpatterns = [
     path('node_modules/canvas-designer/widget.html',ProfesseurViews.returnHtmlWidget,name="returnHtmlWidget"),
     path('testurl/',views.Testurl)
 ]+static(settings.MEDIA_URL,document_root=settings.MEDIA_ROOT)+static(settings.STATIC_URL,document_root=settings.STATIC_ROOT)
+
+# Installation locale (DEBUG=False) : les fichiers téléversés (photos, logos...)
+# doivent rester accessibles. Les fichiers statiques sont servis par WhiteNoise.
+if not settings.DEBUG:
+    urlpatterns += [
+        re_path(r'^media/(?P<path>.*)$', media_serve, {'document_root': settings.MEDIA_ROOT}),
+    ]

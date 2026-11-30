@@ -19,14 +19,41 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 
-# Quick-start development settings - unsuitable for production
-# See https://docs.djangoproject.com/en/2.2/howto/deployment/checklist/
+# ---------------------------------------------------------------------------
+# Configuration par variables d'environnement / fichier .env
+# Le script d'installation crée un fichier .env ; sans .env, l'application
+# garde exactement le comportement de développement d'origine.
+# ---------------------------------------------------------------------------
+def _charger_env(chemin):
+    try:
+        with open(chemin, encoding='utf-8') as f:
+            for ligne in f:
+                ligne = ligne.strip()
+                if not ligne or ligne.startswith('#') or '=' not in ligne:
+                    continue
+                cle, valeur = ligne.split('=', 1)
+                os.environ.setdefault(cle.strip(), valeur.strip().strip('"').strip("'"))
+    except FileNotFoundError:
+        pass
+
+_charger_env(os.environ.get('SMS_ENV_FILE', BASE_DIR / '.env'))
+
+
+def _env_bool(nom, defaut):
+    return os.environ.get(nom, str(defaut)).strip().lower() in ('1', 'true', 'yes', 'oui', 'on')
+
+
+# Dossier des données (base SQLite + fichiers téléversés).
+# Par défaut : le dossier du projet (comportement historique).
+DATA_DIR = Path(os.environ.get('SMS_DATA_DIR', BASE_DIR))
+os.makedirs(DATA_DIR, exist_ok=True)
+
 
 # SECURITY WARNING: keep the secret key used in production secret!
-SECRET_KEY = 'so*rai_2(lk7t(yh%de+_kp_c%*r_b9wkga%gyo5tl9_8_r!xx'
+SECRET_KEY = os.environ.get('SMS_SECRET_KEY', 'so*rai_2(lk7t(yh%de+_kp_c%*r_b9wkga%gyo5tl9_8_r!xx')
 
 # SECURITY WARNING: don't run with debug turned on in production!
-DEBUG = True
+DEBUG = _env_bool('SMS_DEBUG', True)
 
 #HEROKU LIVE PROJECT LINK
 #ALLOWED_HOSTS = ["studentmanagementsystem22.herokuapp.com"]
@@ -34,7 +61,7 @@ DEBUG = True
 ALLOWED_HOSTS = ["*"]
 
 MEDIA_URL="/media/"
-MEDIA_ROOT=os.path.join(BASE_DIR,"media")
+MEDIA_ROOT=os.path.join(DATA_DIR,"media")
 
 STATIC_URL="/static/"
 
@@ -90,6 +117,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'student_management_app.context_processors.etablissement',
             ],
         },
     },
@@ -105,7 +133,7 @@ WSGI_APPLICATION = 'student_management_system.wsgi.application'
 #     'default': {
 #         #=====Enable Only Making Project Live on Heroku====
 #          'ENGINE': 'django.db.backends.sqlite3',
-#          'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
+#          'NAME': os.path.join(DATA_DIR, 'db.sqlite3'),
 #         #'ENGINE':'django.db.backends.mysql',
 #         #'NAME':'student_management_system',
 #         #'USER':'student_management_system',
@@ -121,7 +149,7 @@ WSGI_APPLICATION = 'student_management_system.wsgi.application'
 DATABASES = {
     'default': {
         'ENGINE': 'django.db.backends.sqlite3',
-        'NAME': os.path.join(BASE_DIR, 'db.sqlite3'),
+        'NAME': os.path.join(DATA_DIR, 'db.sqlite3'),
     }
 }
 
@@ -177,9 +205,19 @@ AUTH_USER_MODEL="student_management_app.CustomUser"
 AUTHENTICATION_BACKENDS=['student_management_app.EmailBackEnd.EmailBackEnd']
 
 EMAIL_BACKEND="django.core.mail.backends.filebased.EmailBackend"
-EMAIL_FILE_PATH=os.path.join(BASE_DIR,"sent_mails")
+EMAIL_FILE_PATH=os.path.join(DATA_DIR,"sent_mails")
 
-CSRF_TRUSTED_ORIGINS = ['http://localhost:8000']
+CSRF_TRUSTED_ORIGINS = ['http://localhost:8000', 'http://127.0.0.1:8000'] + [
+    o.strip() for o in os.environ.get('SMS_CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()
+]
+
+# Sert les fichiers statiques directement depuis les dossiers sources
+# (pas besoin de collectstatic, fonctionne aussi avec DEBUG=False).
+WHITENOISE_USE_FINDERS = True
+
+# Taille max des envois (photos, logos, imports Excel)
+DATA_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
+FILE_UPLOAD_MAX_MEMORY_SIZE = 20 * 1024 * 1024
 
 # EMAIL_HOST="smtp.gmail.com"
 # EMAIl_PORT=587

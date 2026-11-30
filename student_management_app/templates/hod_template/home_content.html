@@ -6,6 +6,14 @@ Home
     <!-- Main content -->
     <section class="content">
       <div class="container-fluid">
+          {% if etablissement and etablissement.nom_etablissement == "MON ÉTABLISSEMENT" and user.user_type == "1" %}
+          <div class="alert alert-warning">
+            <i class="fas fa-school"></i>
+            <strong>Bienvenue !</strong> Renseignez le nom, la ville et le logo de votre établissement :
+            ils apparaîtront sur les bulletins et tous les documents.
+            <a href="{% url 'etablissement_config' %}" class="btn btn-sm btn-dark ml-2">Configurer l'établissement</a>
+          </div>
+          {% endif %}
           <div class="row">
           <div class="col-lg-3 col-6">
             <!-- small box -->

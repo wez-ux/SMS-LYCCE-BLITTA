@@ -15,6 +15,25 @@ from student_management_app.models import CustomUser, Classes, SessionYearModel
 from student_management_system import settings
 
 
+def etablissement_logo(request):
+    """
+    Logo de l'établissement configuré (accessible sans connexion,
+    pour la page de connexion). Repli sur un logo neutre.
+    """
+    from django.http import FileResponse, Http404
+    from student_management_app.models import Etablissement
+    try:
+        chemin = Etablissement.get_solo().logo_path
+    except Exception:
+        from django.contrib.staticfiles import finders
+        chemin = finders.find(Etablissement.LOGO_PAR_DEFAUT)
+    if not chemin or not os.path.exists(chemin):
+        raise Http404("Logo introuvable")
+    response = FileResponse(open(chemin, 'rb'))
+    response['Cache-Control'] = 'no-cache'
+    return response
+
+
 def showDemoPage(request):
     return render(request,"demo.html")
 

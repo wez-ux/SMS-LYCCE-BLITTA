@@ -4,7 +4,7 @@
 <head>
   <meta charset="utf-8">
   <meta http-equiv="X-UA-Compatible" content="IE=edge">
-  <title>Student Management System | Log in</title>
+  <title>{{ etablissement.nom_etablissement|default:'PIRO SCOLARIS' }} | Mot de passe</title>
   <!-- Tell the browser to be responsive to screen width -->
   <meta name="viewport" content="width=device-width, initial-scale=1">
 
@@ -22,7 +22,9 @@
 <body class="hold-transition login-page">
 <div class="login-box">
   <div class="login-logo">
-    <a href="../../index2.html"><b>Student</b> Management System</a>
+    <img src="{% url 'etablissement_logo' %}" alt="Logo" style="max-height:110px;max-width:160px;" class="mb-2"><br>
+    <b>{{ etablissement.nom_etablissement|default:"PIRO SCOLARIS" }}</b>
+    <div style="font-size:0.45em;letter-spacing:2px;" class="text-muted">PIRO SCOLARIS</div>
   </div>
   <!-- /.login-logo -->
   <div class="card">
