@@ -145,6 +145,23 @@ Configuration de l'établissement
             </div>
         </div>
 
+        <div class="card card-outline card-dark">
+            <div class="card-header">
+                <h3 class="card-title"><i class="fas fa-history"></i> Historique des installations et mises à jour</h3>
+                <div class="card-tools small text-muted">
+                    Version {{ version_app }} &middot; Installation n° {{ installation_id }}
+                </div>
+            </div>
+            <div class="card-body p-0">
+                {% if journal %}
+                <pre class="mb-0 p-3" style="max-height: 240px; overflow: auto; font-size: 0.8rem; background: #f8f9fa;">{% for ligne in journal %}{{ ligne }}
+{% endfor %}</pre>
+                {% else %}
+                <p class="text-muted p-3 mb-0">Aucun événement enregistré pour l'instant.</p>
+                {% endif %}
+            </div>
+        </div>
+
         <div class="text-center mb-4">
             <button type="submit" class="btn btn-primary btn-lg">
                 <i class="fas fa-save"></i> Enregistrer

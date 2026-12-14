@@ -42,6 +42,13 @@ def main():
     from django.core.wsgi import get_wsgi_application
     application = get_wsgi_application()
 
+    # Suivi des installations : journal local + signal au plus une fois par jour
+    try:
+        from student_management_app.telemetrie import signaler_demarrage
+        signaler_demarrage()
+    except Exception:
+        pass
+
     from waitress import serve
 
     url_locale = f"http://localhost:{args.port}"

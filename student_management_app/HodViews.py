@@ -5687,9 +5687,13 @@ def etablissement_config(request):
     else:
         form = EtablissementForm(instance=etablissement)
     
+    from .telemetrie import lire_journal, identifiant_installation, version_application
     return render(request, 'hod_template/config_etablissement.html', {
         'form': form,
-        'etablissement': etablissement
+        'etablissement': etablissement,
+        'journal': lire_journal(30),
+        'installation_id': identifiant_installation(),
+        'version_app': version_application(),
     })
 
 @login_required
