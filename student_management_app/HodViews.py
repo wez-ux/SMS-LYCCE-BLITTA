@@ -3795,6 +3795,80 @@ def discipline_par_classe(request):
 #======================================= PDF ===============================================================
 
 
+def dessiner_tableau_notes(c, data, x=-60, y_haut=7.2 * 72 - 4, y_bas=250, largeur=571):
+    """
+    Dessine le tableau des notes du bulletin dans la zone [y_bas ; y_haut].
+    Le tableau part toujours du haut de la zone (sous l'identité de l'élève) et,
+    s'il y a beaucoup de matières, la police est réduite automatiquement pour
+    qu'il ne déborde ni sur l'en-tête ni sur le bas du bulletin.
+    Les noms de matières, observations et professeurs passent à la ligne si besoin.
+    """
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.pdfbase.pdfmetrics import stringWidth
+    from xml.sax.saxutils import escape
+
+    proportions = [95, 45, 45, 45, 45, 32, 50, 38, 96, 80]
+    total = float(sum(proportions))
+    col_widths = [largeur * p / total for p in proportions]
+    hauteur_dispo = y_haut - y_bas
+    dernier = len(data) - 1  # ligne des totaux
+
+    table, hauteur = None, 0
+    for taille in (10, 9.5, 9, 8.5, 8, 7.5, 7, 6.5, 6, 5.5, 5):
+        marge = max(1.0, round(taille * 0.3, 1))
+        style_cellule = ParagraphStyle('cellule_note', fontName='Helvetica', fontSize=taille,
+                                       leading=taille * 1.15, alignment=1)
+        style_entete = ParagraphStyle('entete_note', parent=style_cellule, fontName='Helvetica-Bold',
+                                      textColor=colors.whitesmoke)
+        lignes = []
+        for i, ligne in enumerate(data):
+            if i == 0:
+                lignes.append([Paragraph(escape(str(v)).replace('\n', '<br/>'), style_entete) for v in ligne])
+            elif i == dernier:
+                lignes.append(list(ligne))
+            else:
+                ligne = list(ligne)
+                for j in (0, 8, 9):  # Matière, Observations, Prof chargé
+                    if j < len(ligne):
+                        texte = str(ligne[j])
+                        # Un mot trop long pour la colonne (ex : HISTOIRE-GEOGRAPHIE) :
+                        # on réduit la police de cette cellule plutôt que de couper le mot.
+                        place = col_widths[j] - 5
+                        plus_long = max((stringWidth(m, 'Helvetica', taille) for m in texte.split()), default=0)
+                        style = style_cellule
+                        if plus_long > place:
+                            t2 = max(4.5, taille * place / plus_long)
+                            style = ParagraphStyle('cellule_reduite', parent=style_cellule,
+                                                   fontSize=t2, leading=t2 * 1.15)
+                        ligne[j] = Paragraph(escape(texte), style)
+                lignes.append(ligne)
+
+        table = Table(lignes, colWidths=col_widths)
+        table.setStyle(TableStyle([
+            ('BACKGROUND', (0, 0), (-1, 0), colors.gray),
+            ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+            ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+            ('FONTNAME', (0, 0), (-1, -1), 'Helvetica'),
+            ('FONTSIZE', (0, 0), (-1, -1), taille),
+            ('LEADING', (0, 0), (-1, -1), taille * 1.15),
+            ('TOPPADDING', (0, 0), (-1, -1), marge),
+            ('BOTTOMPADDING', (0, 0), (-1, -1), marge),
+            ('LEFTPADDING', (0, 0), (-1, -1), 2),
+            ('RIGHTPADDING', (0, 0), (-1, -1), 2),
+            ('FONTNAME', (0, dernier), (-1, dernier), 'Helvetica-Bold'),
+            ('FONTSIZE', (0, dernier), (-1, dernier), taille + 2),
+            ('LEADING', (0, dernier), (-1, dernier), (taille + 2) * 1.15),
+            ('ALIGN', (0, dernier), (0, dernier), 'LEFT'),
+            ('GRID', (0, 0), (-1, -1), 0.8, colors.black),
+        ]))
+        _, hauteur = table.wrapOn(c, largeur, hauteur_dispo)
+        if hauteur <= hauteur_dispo:
+            break
+
+    table.drawOn(c, x, y_haut - hauteur)
+    return y_haut - hauteur
+
+
 def generate_bulletin_pdf(request, trimestre_id, eleve_id):
     # ===============================
     # 1️⃣ Chargement des objets de base
@@ -4102,26 +4176,8 @@ def generate_bulletin_pdf(request, trimestre_id, eleve_id):
 
 
     data.extend(totals_row)
-    # Créer le tableau
-    table = Table(data, colWidths=col_widths, rowHeights=None)
-    # Appliquer un style au tableau
-    style = TableStyle([('BACKGROUND', (0, 0), (-1, 0), colors.gray),
-                        ('TEXTCOLOR', (0, 0), (-1, 0), colors.whitesmoke),
-                        ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
-                        ('FONTNAME', (0, 0), (-1, 0), 'Helvetica-Bold'),
-                        ('BOTTOMPADDING', (0, 0), (-1, 0), 12),
-                        ('GRID', (0, 0), (-1, -1), 1, colors.black)])
-
-    # Appliquer le style à la ligne des totaux 
-    total_row_index = len(data) - 1 
-    style.add('FONTNAME', (0, total_row_index), (-1, total_row_index), 'Helvetica-Bold') 
-    style.add('FONTSIZE', (0, total_row_index), (-1, total_row_index), 13)
-
-    table.setStyle(style)
-
-    # Positionner le tableau sur le canevas
-    table.wrapOn(c, 0, 0)
-    table.drawOn(c, -60, 250)
+    # Tableau des notes : ajusté automatiquement à la place disponible
+    dessiner_tableau_notes(c, data)
     
     c.drawString(-0.4 * inch, 2.8 * inch, f"Moyenne Générale du {trimestre.periode_name} : {moyenne_trimestre:.2f}")
     c.drawString(-0.4 * inch, 2.5 * inch, f"Rang : {rang_trimestre}{'er' if rang_trimestre == 1 and eleve.gender == 'M' else 'ère' if rang_trimestre == 1 and eleve.gender == 'F' else 'ème'}")
