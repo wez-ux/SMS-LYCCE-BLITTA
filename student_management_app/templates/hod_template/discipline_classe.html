@@ -102,6 +102,7 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
         <form method="post" id="discipline-form">
             {% csrf_token %}
             
+            <div class="table-scroll">
             <table class="discipline-table">
                 <thead class="table-header">
                     <tr>
@@ -146,10 +147,10 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
 
                         <!-- Champs numériques -->
                         <td class="numeric-cell">
-                            <input type="number" name="abs_{{ eleve.id }}" value="{{ d.avert_absences|default:0 }}" min="0" max="99" class="numeric-input">
+                            <input type="number" name="abs_{{ eleve.id }}" value="{{ d.absences|default:0 }}" min="0" max="999" class="numeric-input">
                         </td>
                         <td class="numeric-cell">
-                            <input type="number" name="ret_{{ eleve.id }}" value="{{ d.avert_retards|default:0 }}" min="0" max="99" class="numeric-input">
+                            <input type="number" name="ret_{{ eleve.id }}" value="{{ d.retards|default:0 }}" min="0" max="999" class="numeric-input">
                         </td>
                         
                         <!-- Distinctions -->
@@ -176,13 +177,13 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
                        
                         <td class="warning-cell">
                             <label class="checkbox-label warning">
-                                <input type="checkbox" name="aver_abs_{{ eleve.id }}" {% if d and d.avert_travail %}checked{% endif %}>
+                                <input type="checkbox" name="aver_abs_{{ eleve.id }}" {% if d and d.avert_absences %}checked{% endif %}>
                                 <span class="checkbox-custom"></span>
                             </label>
                         </td>
                         <td class="warning-cell">
                             <label class="checkbox-label warning">
-                                <input type="checkbox" name="aver_ret_{{ eleve.id }}" {% if d and d.avert_discipline %}checked{% endif %}>
+                                <input type="checkbox" name="aver_ret_{{ eleve.id }}" {% if d and d.avert_retards %}checked{% endif %}>
                                 <span class="checkbox-custom"></span>
                             </label>
                         </td>
@@ -218,7 +219,7 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
                     
                     <!-- Observation Row -->
                     <!-- <tr class="observation-row">
-                        <td colspan="10">
+                        <td colspan="12">
                             <div class="observation-container">
                                 <div class="observation-label">
                                     <i class="fas fa-comment-dots"></i>
@@ -234,12 +235,12 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
                     
                     <!-- Separator -->
                     <tr class="row-separator">
-                        <td colspan="10"></td>
+                        <td colspan="12"></td>
                     </tr>
                     {% endwith %}
                     {% empty %}
                     <tr>
-                        <td colspan="10">
+                        <td colspan="12">
                             <div class="empty-state">
                                 <i class="fas fa-users-slash fa-3x"></i>
                                 <h4>Aucun élève trouvé</h4>
@@ -250,6 +251,7 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
                     {% endfor %}
                 </tbody>
             </table>
+            </div>
             
             <div class="form-actions">
                 <div class="actions-left">
@@ -466,15 +468,37 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
         border-radius: 12px;
         box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
         overflow: hidden;
+        max-width: 100%;
         margin-bottom: 2rem;
         border: 1px solid #e2e8f0;
     }
     
+    /* Le tableau défile horizontalement dans sa zone au lieu d'être coupé */
+    .table-scroll {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+    }
+
     .discipline-table {
         width: 100%;
-        border-collapse: collapse;
-        min-width: 1200px;
+        border-collapse: separate;
+        border-spacing: 0;
+        min-width: 860px;
     }
+
+    /* Colonne « Élève » toujours visible pendant le défilement horizontal */
+    .discipline-table th:first-child,
+    .discipline-table td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #fff;
+        box-shadow: 2px 0 4px rgba(0, 0, 0, 0.06);
+    }
+    .table-header th:first-child { background: #4c51bf; }
+    .sub-header th:first-child { background: #f7fafc; }
+    .row-separator td:first-child { position: static; box-shadow: none; }
     
     .table-header {
         background: linear-gradient(135deg, #4c51bf, #434190);
@@ -501,16 +525,18 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
     }
     
     .student-col {
-        width: 250px;
-        min-width: 250px;
+        width: 220px;
+        min-width: 180px;
     }
 
     .distinction-col {
         background: #fefcbf;
+        color: #744210;
     }
     
     .avert-col {
         background: #fed7d7;
+        color: #9b2c2c;
     }
     
     .blame-col {
@@ -839,6 +865,32 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
             opacity: 1;
             transform: translateY(0);
         }
+    }
+
+    /* ===== Adaptation aux écrans ===== */
+    @media (max-width: 1400px) {
+        .discipline-management { padding: 0.5rem; }
+        .sub-header th { padding: 0.4rem 0.3rem; font-size: 0.85rem; }
+        td { padding: 0.3rem 0.3rem; }
+        .student-info { padding: 0.5rem; gap: 0.5rem; }
+        .student-avatar { width: 32px; height: 32px; font-size: 0.95rem; }
+        .numeric-input { width: 54px; padding: 0.35rem; }
+    }
+
+    @media (max-width: 992px) {
+        .header-stats { grid-template-columns: 1fr; }
+        .student-avatar { display: none; }
+        .student-col { width: 160px; min-width: 140px; }
+        .student-name { font-size: 0.9rem; }
+        .checkbox-custom { width: 20px; height: 20px; }
+    }
+
+    @media (max-width: 768px) {
+        .management-header { flex-direction: column; }
+        .form-actions { flex-direction: column; gap: 0.75rem; padding: 1rem; }
+        .actions-left, .actions-right { width: 100%; display: flex; gap: 0.5rem; }
+        .actions-left .btn, .actions-right .btn { flex: 1; justify-content: center; }
+        .page-title { font-size: 1.3rem; }
     }
 </style>
 <script>
