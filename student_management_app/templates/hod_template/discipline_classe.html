@@ -952,7 +952,9 @@ Gestion des Appréciations - {{ classe.classe_name }} | {{ trimestre.periode_nam
         }
         
         // Sauvegarde automatique locale (optionnelle)
-        const inputs = form.querySelectorAll('input, textarea');
+        // Ne jamais sauvegarder/restaurer le jeton CSRF (ni les champs cachés) :
+        // un ancien jeton restauré depuis localStorage provoque « CSRF verification failed ».
+        const inputs = form.querySelectorAll('input:not([type=hidden]):not([name=csrfmiddlewaretoken]), textarea');
         const saveKey = `discipline_${new Date().getFullYear()}_${'{{ trimestre.id }}'}_${'{{ classe.id }}'}`;
         
         // Charger les données sauvegardées
