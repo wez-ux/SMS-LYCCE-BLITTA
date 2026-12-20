@@ -118,6 +118,7 @@ TEMPLATES = [
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
                 'student_management_app.context_processors.etablissement',
+                'student_management_app.context_processors.alertes_admin',
             ],
         },
     },

@@ -47,6 +47,30 @@ student_management_app.models.CustomUser.MultipleObjectsReturned: get() returned
 
 
 
+cd %USERPROFILE%\PiroScolaris\app
+.venv\Scripts\python manage.py shell -c "from student_management_app.models import CustomUser as U; from django.db.models import Count; [print(d['email'], list(U.objects.filter(email=d['email']).values_list('id','username','user_type','first_name','last_name'))) for d in U.objects.values('email').annotate(n=Count('id')).filter(n__gt=1)]"
+
+
+
+.venv\Scripts\python manage.py shell -c "from student_management_app.models import CustomUser as U; U.objects.filter(id=12).update(email='secretariat@lycee.tg')"
+
+
+
+
+
+
+C:\Users\DG\PiroScolaris\app>.venv\Scripts\python manage.py shell -c "from student_management_app.models import CustomUser as U; from django.db.models import Count; [print(d['email'], list(U.objects.filter(email=d['email']).values_list('id','username','user_type','first_name','last_name'))) for d in U.objects.values('email').annotate(n=Count('id')).filter(n__gt=1)]"
+admin@gmail.com [(1, 'admin@gmail.com', '1', '', ''), (599, 'admin', '1', '', '')]
+secretaire@mail.com [(77, 'secretaire', '5', 'Secretaire', 'DIANE'), (78, 'secretaire@gmail.com', '5', 'Secretaire', 'DIANE')]
+
+
+C:\Users\DG\PiroScolaris\app>.venv\Scripts\python manage.py shell -c "from student_management_app.models import CustomUser as U; U.objects.filter(id=12).update(email='secretariat@lycee.tg')"
+
+C:\Users\DG\PiroScolaris\app>
+C:\Users\DG\PiroScolaris\app>.venv\Scripts\python manage.py shell -c "from student_management_app.models import CustomUser as U; U.objects.filter(id=12).update(email='secretariat@lycee.tg')"
+
+C:\Users\DG\PiroScolaris\app>
+
 
 
 

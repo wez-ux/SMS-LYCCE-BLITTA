@@ -6,6 +6,19 @@ Home
     <!-- Main content -->
     <section class="content">
       <div class="container-fluid">
+          {% if doublons_emails %}
+          <div class="alert alert-danger">
+            <i class="fas fa-user-friends"></i>
+            <strong>Comptes avec la même adresse email.</strong>
+            L'email sert à se connecter : donnez une adresse différente à chacun de ces comptes
+            (menu Professeurs / Secrétaire / Élèves → Modifier).
+            <ul class="mb-0 mt-1">
+              {% for email, comptes in doublons_emails %}
+              <li><strong>{{ email }}</strong> : {{ comptes|join:", " }}</li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
           {% if etablissement and etablissement.nom_etablissement == "MON ÉTABLISSEMENT" and user.user_type == "1" %}
           <div class="alert alert-warning">
             <i class="fas fa-school"></i>

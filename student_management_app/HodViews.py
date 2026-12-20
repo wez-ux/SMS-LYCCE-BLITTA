@@ -1505,7 +1505,7 @@ def add_session_save(request):
 @csrf_exempt
 def check_email_exist(request):
     email=request.POST.get("email")
-    user_obj=CustomUser.objects.filter(email=email).exists()
+    user_obj=CustomUser.objects.filter(email__iexact=(email or '').strip()).exists()
     if user_obj:
         return HttpResponse(True)
     else:
