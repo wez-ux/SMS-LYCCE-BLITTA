@@ -70,6 +70,27 @@ def identifiant_installation():
     return ident
 
 
+def _version_depuis_dossier_git():
+    """Lit le commit courant directement dans .git (si git n'est pas dans le PATH)."""
+    racine = os.path.join(str(settings.BASE_DIR), '.git')
+    try:
+        with open(os.path.join(racine, 'HEAD'), encoding='utf-8') as f:
+            head = f.read().strip()
+        if head.startswith('ref:'):
+            ref = head.split(' ', 1)[1].strip()
+            chemin = os.path.join(racine, *ref.split('/'))
+            if os.path.exists(chemin):
+                with open(chemin, encoding='utf-8') as f:
+                    return f.read().strip()[:7]
+            with open(os.path.join(racine, 'packed-refs'), encoding='utf-8') as f:
+                for ligne in f:
+                    if ligne.strip().endswith(ref):
+                        return ligne.split()[0][:7]
+        return head[:7]
+    except OSError:
+        return None
+
+
 def version_application():
     try:
         sortie = subprocess.run(
@@ -80,7 +101,7 @@ def version_application():
             return sortie.stdout.strip()
     except Exception:
         pass
-    return 'inconnue'
+    return _version_depuis_dossier_git() or 'inconnue'
 
 
 def _identite_etablissement():
@@ -92,6 +113,42 @@ def _identite_etablissement():
     except Exception:
         pass
     return '', ''
+
+
+def statistiques():
+    """
+    Chiffres globaux d'utilisation (aucune donnée personnelle) :
+    élèves, professeurs, classes, notes, année scolaire, dernière connexion...
+    """
+    stats = {}
+    try:
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.db.models import Max
+        from .models import (Students, Professeurs, Classes, Matieres, Note, SessionYearModel,
+                             CustomUser, Bulletin, ExamenBlanc)
+        annee = SessionYearModel.get_current_session()
+        eleves = Students.objects.all()
+        if annee is not None:
+            stats['annee_scolaire'] = str(getattr(annee, 'nom', '') or annee)
+            eleves_annee = eleves.filter(annee_scolaire=annee)
+            if eleves_annee.exists():
+                eleves = eleves_annee
+        stats['eleves'] = eleves.count()
+        stats['professeurs'] = Professeurs.objects.count()
+        stats['classes'] = Classes.objects.count()
+        stats['matieres'] = Matieres.objects.count()
+        stats['notes'] = Note.objects.count()
+        stats['bulletins'] = Bulletin.objects.count()
+        stats['examens_blancs'] = ExamenBlanc.objects.count()
+        stats['comptes'] = CustomUser.objects.count()
+        derniere = CustomUser.objects.aggregate(d=Max('last_login'))['d']
+        stats['derniere_connexion'] = derniere.isoformat(timespec='minutes') if derniere else None
+        stats['utilisateurs_actifs_7j'] = CustomUser.objects.filter(
+            last_login__gte=timezone.now() - timedelta(days=7)).count()
+    except Exception as e:
+        stats['erreur'] = str(e)[:200]
+    return stats
 
 
 def construire_evenement(evenement, resultat='ok', message=''):
@@ -114,6 +171,7 @@ def construire_evenement(evenement, resultat='ok', message=''):
         'version': version_application(),
         'installation_id': identifiant_installation(),
         'dossier': str(settings.BASE_DIR),
+        'stats': statistiques(),
     }
 
 
@@ -143,18 +201,40 @@ def envoyer(donnees, timeout=8):
         return False
 
 
+def _fichier_version():
+    return os.path.join(_dossier_donnees(), 'derniere_version.txt')
+
+
+def _lire_version_memorisee():
+    try:
+        with open(_fichier_version(), encoding='utf-8') as f:
+            return f.read().strip() or None
+    except OSError:
+        return None
+
+
+def _memoriser_version(version):
+    try:
+        with open(_fichier_version(), 'w', encoding='utf-8') as f:
+            f.write(version)
+    except OSError:
+        pass
+
+
 def signaler(evenement, resultat='ok', message='', attendre=True):
     """Journal local + envoi central (en arrière-plan si attendre=False)."""
     donnees = construire_evenement(evenement, resultat, message)
     ecrire_journal(donnees)
+    if evenement in ('installation', 'mise_a_jour') and resultat == 'ok':
+        _memoriser_version(donnees['version'])
     if attendre:
         return envoyer(donnees)
     threading.Thread(target=envoyer, args=(donnees,), daemon=True).start()
     return None
 
 
-def signaler_demarrage():
-    """Au démarrage du serveur : au plus un signal par jour."""
+def _signal_quotidien():
+    """Envoie au plus un signal « demarrage » par jour (avec les statistiques)."""
     marque = os.path.join(_dossier_donnees(), '.dernier_signal')
     aujourd_hui = datetime.now().strftime('%Y-%m-%d')
     try:
@@ -163,16 +243,50 @@ def signaler_demarrage():
                 return
     except OSError:
         pass
+    if signaler('demarrage', attendre=True):
+        try:
+            with open(marque, 'w', encoding='utf-8') as f:
+                f.write(aujourd_hui)
+        except OSError:
+            pass
 
-    def _travail():
-        if signaler('demarrage', attendre=True):
+
+def _detecter_mise_a_jour():
+    """
+    Compare la version actuelle à la dernière version connue. Une mise à jour faite
+    par n'importe quel moyen (mettre-a-jour.bat ancien, git pull à la main...) est
+    ainsi signalée au premier démarrage qui suit.
+    """
+    actuelle = version_application()
+    if actuelle == 'inconnue':
+        return
+    connue = _lire_version_memorisee()
+    if connue is None:
+        _memoriser_version(actuelle)  # première exécution : version de référence
+        return
+    if connue.split()[0] != actuelle.split()[0]:
+        signaler('mise_a_jour', 'ok', f"{connue} -> {actuelle} (détectée au démarrage)", attendre=True)
+
+
+def signaler_demarrage():
+    """
+    Au démarrage du serveur : signale une éventuelle mise à jour, puis un signal
+    par jour (vérifié toutes les heures tant que le serveur tourne).
+    """
+    def _boucle():
+        import time
+        try:
+            _detecter_mise_a_jour()
+        except Exception:
+            pass
+        while True:
             try:
-                with open(marque, 'w', encoding='utf-8') as f:
-                    f.write(aujourd_hui)
-            except OSError:
+                _signal_quotidien()
+            except Exception:
                 pass
+            time.sleep(3600)
 
-    threading.Thread(target=_travail, daemon=True).start()
+    threading.Thread(target=_boucle, daemon=True).start()
 
 
 def lire_journal(nb_lignes=50):
