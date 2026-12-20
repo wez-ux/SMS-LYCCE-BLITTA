@@ -1,0 +1,52 @@
+============================================================
+ PIRO SCOLARIS - serveur démarré
+   Sur cet ordinateur     : http://localhost:8000
+   Depuis le réseau local : http://127.0.0.1:8000
+ Laissez cette fenêtre ouverte. Fermez-la pour arrêter le serveur.
+============================================================
+ERROR:django.request:Internal Server Error: /doLogin
+Traceback (most recent call last):
+  File "C:\Users\DG\PiroScolaris\app\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\.venv\Lib\site-packages\django\core\handlers\base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\student_management_app\views.py", line 58, in doLogin
+    user=EmailBackEnd.authenticate(request,username=request.POST.get("email"),password=request.POST.get("password"))
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\student_management_app\EmailBackEnd.py", line 9, in authenticate
+    user=UserModel.objects.get(email=username)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\.venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\.venv\Lib\site-packages\django\db\models\query.py", line 652, in get
+    raise self.model.MultipleObjectsReturned(
+student_management_app.models.CustomUser.MultipleObjectsReturned: get() returned more than one CustomUser -- it returned 2!
+ERROR:django.request:Internal Server Error: /doLogin
+Traceback (most recent call last):
+  File "C:\Users\DG\PiroScolaris\app\.venv\Lib\site-packages\django\core\handlers\exception.py", line 55, in inner
+    response = get_response(request)
+               ^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\.venv\Lib\site-packages\django\core\handlers\base.py", line 197, in _get_response
+    response = wrapped_callback(request, *callback_args, **callback_kwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\student_management_app\views.py", line 58, in doLogin
+    user=EmailBackEnd.authenticate(request,username=request.POST.get("email"),password=request.POST.get("password"))
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\student_management_app\EmailBackEnd.py", line 9, in authenticate
+    user=UserModel.objects.get(email=username)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\.venv\Lib\site-packages\django\db\models\manager.py", line 87, in manager_method
+    return getattr(self.get_queryset(), name)(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\DG\PiroScolaris\app\.venv\Lib\site-packages\django\db\models\query.py", line 652, in get
+    raise self.model.MultipleObjectsReturned(
+student_management_app.models.CustomUser.MultipleObjectsReturned: get() returned more than one CustomUser -- it returned 2!
+
+
+
+
+
+

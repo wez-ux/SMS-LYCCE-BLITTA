@@ -456,6 +456,17 @@
           </li>
           {% if user.user_type == "1" %}
           <li class="nav-item">
+             {% url 'historique_restauration' as historique_restauration %}
+            <a href="{{ historique_restauration }}" class="nav-link {% if request.path == historique_restauration %} active {% endif %}">
+              <i class="nav-icon fas fa-history"></i>
+              <p>
+                Historique &amp; restauration
+              </p>
+            </a>
+          </li>
+          {% endif %}
+          {% if user.user_type == "1" %}
+          <li class="nav-item">
              {% url 'etablissement_config' as etablissement_config %}
             <a href="{{ etablissement_config }}" class="nav-link {% if request.path == etablissement_config %} active {% endif %}">
               <i class="nav-icon fas fa-cog"></i>

@@ -130,6 +130,9 @@ urlpatterns = [
     
     #path('saisie-bulletin/', HodViews.saisie_bulletin, name='saisie_bulletin'),
     path('config/etablissement/', HodViews.etablissement_config, name='etablissement_config'),
+    path('historique/', HodViews.historique_restauration, name='historique_restauration'),
+    path('historique/restaurer/<str:point_id>/', HodViews.restaurer_point_restauration, name='restaurer_point_restauration'),
+    path('historique/nouveau-point/', HodViews.creer_point_restauration, name='creer_point_restauration'),
     path('config/documents/', HodViews.parametre_document_list, name='parametre_document_list'),
     path('config/documents/nouveau/', HodViews.parametre_document_create, name='parametre_document_create'),
     path('config/documents/<int:pk>/modifier/', HodViews.parametre_document_edit, name='parametre_document_edit'),

@@ -56,3 +56,10 @@ db.sqlite3*
 # Divers
 Claude outputs/
 claude_*.tgz
+
+# Points de restauration / journaux locaux
+points_restauration/
+journal_actions.jsonl
+journal.txt
+installation_id.txt
+.dernier_signal

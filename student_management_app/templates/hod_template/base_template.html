@@ -309,6 +309,19 @@
 </script>
 
 
+<script>
+  // Confirmation avant toute suppression par lien direct (les boutons déjà dans
+  // une fenêtre de confirmation ne sont pas concernés).
+  document.addEventListener('click', function (e) {
+    var lien = e.target.closest && e.target.closest('a[href]');
+    if (!lien || lien.closest('.modal')) return;
+    if (!/\/delete[_-]/.test(lien.getAttribute('href') || '')) return;
+    if (!confirm("Confirmer la suppression ?\n\nUn point de restauration sera créé automatiquement : en cas d'erreur, vous pourrez revenir en arrière depuis « Historique & restauration »." )) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }, true);
+</script>
 {% block custom_js %}
 {% endblock custom_js %}
 <!-- Toastr JS -->

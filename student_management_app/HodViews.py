@@ -65,6 +65,9 @@ import decimal
 from django.db.models import Exists, OuterRef
 
 
+from .restauration import action_protegee
+from . import protections
+
 def get_etablissement():
     """Établissement configuré (nom, ville, logo...) - menu « Configuration »."""
     from .models import Etablissement
@@ -155,6 +158,7 @@ def add_anneescolaire_save(request):
             return HttpResponseRedirect(reverse("add_anneescolaire"))
         
 # views.py
+@action_protegee('suppression_annee_scolaire', protections.annee_scolaire, methodes=('POST',))
 def delete_anneescolaire(request, annee_id):
     if request.method == 'POST':
         try:
@@ -197,6 +201,7 @@ def add_periode_save(request):
             form=AddPeriodeForm(request.POST)
             return render(request, "hod_template/add_periode_template.html", {"form": form})
         
+@action_protegee('suppression_periode', protections.periode, methodes=('POST',))
 def delete_periode(request, periode_id):
     if request.method == 'POST':
         try:
@@ -867,6 +872,7 @@ def assigner_numero_table(request):
     
     return redirect('manage_examen')
 
+@action_protegee('suppression_examen', protections.examen, methodes=('POST',))
 def delete_examen(request, examen_id):
     examen = get_object_or_404(ExamenBlanc, id=examen_id)
 
@@ -1052,18 +1058,21 @@ def choose_Classe_To_View_Results(request):
     classes = Classes.objects.all()
     return render(request,"hod_template/choose_Classe_To_View_Results.html",{"classes":classes})
 
+@action_protegee('suppression_eleve', protections.eleve)
 def delete_student(request, student_id):
     student = get_object_or_404(Students, pk=student_id)
     user = student.admin
     user.delete()
     messages.success(request, "L'élève a été supprimé avec succès.")
     return redirect('manage_classe')  # Redirige vers la vue qui liste les classes ou les élèves
+@action_protegee('suppression_professeur', protections.professeur)
 def delete_professeur(request, professeur_id):
     professeur = get_object_or_404(Professeurs, pk=professeur_id)
     user = professeur.admin
     user.delete()
     messages.success(request, "Le professeur a été supprimé avec succès.")
     return redirect('manage_professeur')  # Redirige vers la vue qui liste les classes ou les élèves
+@action_protegee('suppression_secretaire', protections.secretaire)
 def delete_secretaire(request, secretaire_id):
     secretaire = get_object_or_404(Secretaire, pk=secretaire_id)
     user = secretaire.admin
@@ -1071,27 +1080,32 @@ def delete_secretaire(request, secretaire_id):
     
     messages.success(request, "Le secrétaire a été supprimé avec succès.")
     return redirect('manage_secretaire')  # Redirige vers la vue qui liste les classes ou les élèves
+@action_protegee('suppression_econome', protections.econome)
 def delete_econome(request, econome_id):
     econome = get_object_or_404(Economes, pk=econome_id)
     user = econome.admin
     user.delete()
     messages.success(request, "L'econome a été supprimé avec succès.")
     return redirect('manage_econeme')  # Redirige vers la vue qui liste les classes ou les élèves
+@action_protegee('suppression_classe', protections.classe)
 def delete_classe(request, classe_id):
     classe = get_object_or_404(Classes, pk=classe_id)
     classe.delete()
     messages.success(request, "La classe a été supprimé avec succès.")
     return redirect('manage_classe')  # Redirige vers la vue qui liste les classes ou les élèves
+@action_protegee('suppression_matiere', protections.matiere)
 def delete_matiere(request, matiere_id):
     matiere = get_object_or_404(Matieres, pk=matiere_id)
     matiere.delete()
     messages.success(request, "La matière a été supprimé avec succès.")
     return redirect('manage_matiere')  # Redirige vers la vue qui liste les classes ou les élèves
+@action_protegee('suppression_categorie', protections.categorie)
 def delete_categorie(request, categorie_id):
     categorie = get_object_or_404(CategorieMatiere, pk=categorie_id)
     categorie.delete()
     messages.success(request, "La categorie matière a été supprimé avec succès.")
     return redirect('manage_categorie')  # Redirige vers la vue qui liste les classes ou les élèves
+@action_protegee('suppression_note', protections.note)
 def delete_note(request, note_id):
     note = get_object_or_404(Note, pk=note_id)
     classe_id = note.eleve.classe_id.id 
@@ -2303,6 +2317,7 @@ def edit_note_examen(request, note_id):
     
     return redirect('view_note_Examen', examen_blanc_id=note.examen.id)
 
+@action_protegee('suppression_note_examen', protections.note_examen)
 def delete_note_examen(request, note_id):
     try:
         note = ExamenNote.objects.get(pk=note_id)
@@ -7437,6 +7452,7 @@ from django.db import transaction
 from django.shortcuts import get_object_or_404, redirect
 from django.contrib import messages
 
+@action_protegee('promotion', protections.promotion, methodes=('POST',))
 @transaction.atomic
 def executer_promotion(request):
     if request.method != 'POST':
@@ -7579,6 +7595,7 @@ def download_archive_rapport(request, archive_id):
     
     return response
 
+@action_protegee('annulation_promotion', protections.annulation_promotion, methodes=('POST',))
 def annuler_derniere_promotion(request):
     """Annuler la dernière promotion (pour les tests)"""
     if request.method == 'POST':
@@ -7622,3 +7639,58 @@ def annuler_derniere_promotion(request):
     
     messages.error(request, "Méthode non autorisée")
     return redirect('promotion_dashboard')
+
+# ======================= Historique & points de restauration =======================
+from .restauration import (lister_points, lire_journal as lire_journal_actions,
+                           restaurer_point, creer_point, noter as noter_action)
+
+
+def _est_administrateur(request):
+    return str(getattr(request.user, 'user_type', '')) == "1"
+
+
+def _nom_session(request):
+    u = request.user
+    nom = f"{u.first_name} {u.last_name}".strip()
+    return f"{nom} <{u.email}>" if nom else u.email
+
+
+@login_required
+def historique_restauration(request):
+    if not _est_administrateur(request):
+        messages.error(request, "Réservé à l'administrateur.")
+        return redirect('admin_home')
+    return render(request, 'hod_template/historique_restauration.html', {
+        'points': lister_points(),
+        'journal': lire_journal_actions(300),
+    })
+
+
+@login_required
+def restaurer_point_restauration(request, point_id):
+    if not _est_administrateur(request) or request.method != 'POST':
+        messages.error(request, "Action non autorisée.")
+        return redirect('historique_restauration')
+    try:
+        securite = restaurer_point(point_id, _nom_session(request))
+        messages.success(
+            request,
+            "Base restaurée. L'état d'avant la restauration a été conservé comme point de "
+            f"restauration ({securite}) : vous pouvez annuler cette restauration si besoin.",
+        )
+    except Exception as e:
+        noter_action('restauration', f"Échec de la restauration du point {point_id} : {e}",
+                     _nom_session(request), resultat='erreur')
+        messages.error(request, f"Restauration impossible : {e}")
+    return redirect('historique_restauration')
+
+
+@login_required
+def creer_point_restauration(request):
+    if not _est_administrateur(request) or request.method != 'POST':
+        return redirect('historique_restauration')
+    libelle = (request.POST.get('libelle') or '').strip()[:200] or "Point de restauration manuel"
+    ident = creer_point('manuel', libelle, _nom_session(request))
+    noter_action('point_manuel', libelle, _nom_session(request), point=ident)
+    messages.success(request, "Point de restauration créé.")
+    return redirect('historique_restauration')
