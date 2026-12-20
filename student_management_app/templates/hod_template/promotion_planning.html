@@ -46,9 +46,6 @@
                 <div class="card-header">
                     <h3 class="card-title" id="titreClasse"></h3>
                     <div class="card-tools">
-                        <button class="btn btn-sm btn-success" onclick="sauvegarderPromotions()">
-                            <i class="fas fa-save"></i> Sauvegarder
-                        </button>
                         <button class="btn btn-sm btn-primary" onclick="genererRapport()">
                             <i class="fas fa-file-csv"></i> Exporter CSV
                         </button>
@@ -115,6 +112,17 @@
                         </div>
                     </div>
                     <div id="sauvegardeStatus" class="alert" style="display: none;"></div>
+
+                    <!-- Sauvegarde : en bas, après avoir vérifié la liste -->
+                    <div class="d-flex flex-wrap align-items-center justify-content-between border-top pt-3 mt-2">
+                        <small class="text-muted mb-2 mr-3">
+                            <i class="fas fa-info-circle"></i>
+                            Vérifiez la nouvelle classe et l'opération de chaque élève, puis sauvegardez le planning de la classe.
+                        </small>
+                        <button class="btn btn-success btn-lg mb-2" onclick="sauvegarderPromotions()">
+                            <i class="fas fa-save"></i> Sauvegarder
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
