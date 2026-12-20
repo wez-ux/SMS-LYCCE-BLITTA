@@ -44,9 +44,14 @@ from reportlab.lib.utils import ImageReader
 from django.db.models import F, Sum, ExpressionWrapper, Case, When
 from django.template.loader import get_template
 
-import matplotlib
-matplotlib.use('agg')
-import matplotlib.pyplot as plt
+# matplotlib n'existe pas pour Windows 32 bits : les graphiques utilisent alors
+# un tracé simplifié avec Pillow (voir graphiques_simples.py).
+try:
+    import matplotlib
+    matplotlib.use('agg')
+    import matplotlib.pyplot as plt
+except ImportError:
+    plt = None
 
 
 import qrcode
@@ -6649,6 +6654,9 @@ def generate_graphique_pdf(request, trimestre_id, classe_id):
 
 
 def create_chart(labels, values, title):
+    if plt is None:
+        from .graphiques_simples import diagramme_barres
+        return diagramme_barres(labels, [("", values, (75, 191, 191))], title)
     positions = range(len(labels))
     plt.bar( labels, values, color=(0.29, 0.75, 0.75, 0.2), edgecolor=(0.29, 0.75, 0.75, 1))
     for position, value in zip(positions, values):
@@ -6663,6 +6671,10 @@ def create_chart(labels, values, title):
     return chart_buffer
 
 def create_dual_chart(labels, values_m, values_f, title):
+    if plt is None:
+        from .graphiques_simples import diagramme_barres
+        return diagramme_barres(labels, [("Masculin", values_m, (255, 99, 132)),
+                                         ("Féminin", values_f, (54, 162, 235))], title)
     bar_width = 0.35
     positions_m = range(len(labels))
     positions_f = [pos + bar_width for pos in positions_m]
