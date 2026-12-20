@@ -83,6 +83,11 @@ LIBELLES = {
     'point_manuel': 'Point de restauration manuel',
     'avant_restauration': 'Avant restauration',
     'manuel': 'Manuel',
+    'cloture_annee': "Clôture d'année (archive + suppression des notes)",
+    'import_archive': "Import d'une archive",
+    'consultation_archive': "Consultation d'une archive",
+    'fin_consultation_archive': "Fin de consultation d'archive",
+    'avant_consultation_archive': "Avant consultation d'archive",
 }
 
 
@@ -186,8 +191,15 @@ def _nettoyer():
         reverse=True,
     )
     limite_recente = (datetime.now() - timedelta(days=7)).strftime('%Y%m%d')
+    # Le point qui permet de quitter une archive en consultation ne doit jamais être supprimé
+    proteges = set()
+    try:
+        with open(os.path.join(_dossier_donnees(), 'mode_archive.json'), encoding='utf-8') as f:
+            proteges.add(json.load(f).get('point_retour'))
+    except (OSError, ValueError):
+        pass
     for ident in points[NB_POINTS_MAX:]:
-        if ident[:8] >= limite_recente:
+        if ident[:8] >= limite_recente or ident in proteges:
             continue
         for ext in ('.sqlite3', '.json'):
             try:

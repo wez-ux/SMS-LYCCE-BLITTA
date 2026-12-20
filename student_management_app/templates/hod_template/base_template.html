@@ -179,6 +179,18 @@
       </div><!-- /.container-fluid -->
     </div>
     <!-- /.content-header -->
+     {% if mode_archive %}
+     <div class="alert alert-warning mx-3 mb-3" style="border-left: 6px solid #b7791f;">
+       <i class="fas fa-archive"></i>
+       <strong>Consultation de l'archive « {{ mode_archive.annee }} » — lecture seule.</strong>
+       Vous pouvez consulter et imprimer les bulletins ; aucune saisie n'est possible.
+       {% if user.user_type == "1" %}
+       <form method="post" action="{% url 'fermer_archive' %}" class="d-inline ml-2">{% csrf_token %}
+         <button type="submit" class="btn btn-sm btn-dark"><i class="fas fa-sign-out-alt"></i> Revenir à l'année en cours</button>
+       </form>
+       {% endif %}
+     </div>
+     {% endif %}
      {% block main_content %}{% endblock main_content %}
 
 

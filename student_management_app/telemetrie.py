@@ -235,6 +235,8 @@ def signaler(evenement, resultat='ok', message='', attendre=True):
 
 def _signal_quotidien():
     """Envoie au plus un signal « demarrage » par jour (avec les statistiques)."""
+    if os.path.exists(os.path.join(_dossier_donnees(), 'mode_archive.json')):
+        return  # consultation d'une archive : les chiffres ne seraient pas ceux de l'année en cours
     marque = os.path.join(_dossier_donnees(), '.dernier_signal')
     aujourd_hui = datetime.now().strftime('%Y-%m-%d')
     try:

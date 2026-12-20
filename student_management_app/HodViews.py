@@ -7527,13 +7527,30 @@ def cloturer_annee_scolaire(request):
     if restants:
         messages.error(request, f"Impossible : {restants} élèves ne sont pas encore promus en {annee.nom}.")
         return redirect('promotion_planning')
+
+    # 1. Archive complète et vérifiée de la base, 2. suppression des notes de l'année.
+    #    Si l'archive échoue, rien n'est supprimé et l'année n'est pas clôturée.
+    from . import archives_annees
+    try:
+        meta, detail = archives_annees.archiver_et_purger(annee, _nom_session(request))
+    except Exception as e:
+        transaction.set_rollback(True)
+        messages.error(request, f"Clôture annulée, aucune note supprimée : {e}")
+        return redirect('promotion_dashboard')
+
     hist = PromotionHistorique.objects.filter(ancienne_annee=annee)
     ArchiveAnnee.objects.update_or_create(annee_scolaire=annee, defaults={
         'eleves_promus': hist.exclude(operation__in=['redoublement', 'sortie']).count(),
-        'eleves_redoublants': hist.filter(operation='redoublement').count()})
+        'eleves_redoublants': hist.filter(operation='redoublement').count(),
+        'notes_supprimees': detail.get('notes', 0)})
     annee.is_complete = True
     annee.save(update_fields=['is_complete'])
-    messages.success(request, f"Année {annee.nom} clôturée.")
+    nb_notes_examens = detail.get("notes d'examens blancs", 0)
+    messages.success(
+        request,
+        f"Année {annee.nom} clôturée. Archive enregistrée ({meta['taille'] // (1024 * 1024) or 1} Mo), "
+        f"puis {detail.get('notes', 0)} notes et {nb_notes_examens} notes d'examens supprimées. "
+        "Pour réimprimer un ancien bulletin : Historique & restauration → Archives des années.")
     return redirect('promotion_dashboard')
 
 
@@ -7631,6 +7648,9 @@ def annuler_derniere_promotion(request):
             derniere_archive.delete()
             
             messages.success(request, f"Promotion de {annee_scolaire.nom} annulée avec succès")
+            if getattr(derniere_archive, 'notes_supprimees', 0):
+                messages.warning(request, "Les notes de cette année avaient été supprimées à la clôture. "
+                                          "Pour les retrouver : Historique & restauration → Archives des années.")
             
         except Exception as e:
             messages.error(request, f"Erreur lors de l'annulation : {str(e)}")
@@ -7660,9 +7680,11 @@ def historique_restauration(request):
     if not _est_administrateur(request):
         messages.error(request, "Réservé à l'administrateur.")
         return redirect('admin_home')
+    from . import archives_annees as _archives
     return render(request, 'hod_template/historique_restauration.html', {
         'points': lister_points(),
         'journal': lire_journal_actions(300),
+        'archives': _archives.lister_archives(),
     })
 
 
@@ -7693,4 +7715,48 @@ def creer_point_restauration(request):
     ident = creer_point('manuel', libelle, _nom_session(request))
     noter_action('point_manuel', libelle, _nom_session(request), point=ident)
     messages.success(request, "Point de restauration créé.")
+    return redirect('historique_restauration')
+
+
+# ======================= Archives des années clôturées =======================
+from . import archives_annees
+
+
+@login_required
+def ouvrir_archive_annee(request, archive_id):
+    if not _est_administrateur(request) or request.method != 'POST':
+        return redirect('historique_restauration')
+    try:
+        archives_annees.ouvrir_archive(archive_id, _nom_session(request))
+        messages.success(request, "Archive ouverte en lecture seule. Reconnectez-vous si nécessaire, "
+                                  "puis imprimez les bulletins voulus.")
+    except Exception as e:
+        messages.error(request, f"Impossible d'ouvrir l'archive : {e}")
+    return redirect('historique_restauration')
+
+
+@login_required
+def telecharger_archive_annee(request, archive_id):
+    if not _est_administrateur(request):
+        return redirect('admin_home')
+    from django.http import FileResponse
+    try:
+        chemin = archives_annees.chemin_archive(archive_id)
+    except Exception as e:
+        messages.error(request, str(e))
+        return redirect('historique_restauration')
+    return FileResponse(open(chemin, 'rb'), as_attachment=True, filename=f"archive_{archive_id}.sqlite3")
+
+
+@login_required
+def importer_archive_annee(request):
+    if not _est_administrateur(request) or request.method != 'POST' or 'fichier' not in request.FILES:
+        return redirect('historique_restauration')
+    try:
+        meta = archives_annees.importer_archive(request.FILES['fichier'], request.POST.get('libelle', ''),
+                                                _nom_session(request))
+        messages.success(request, f"Archive « {meta['annee']} » importée ({meta['comptes']['notes']} notes). "
+                                  "Vous pouvez maintenant la consulter.")
+    except Exception as e:
+        messages.error(request, f"Import impossible : {e}")
     return redirect('historique_restauration')

@@ -34,6 +34,29 @@ def etablissement_logo(request):
     return response
 
 
+def fermer_archive_annee(request):
+    """
+    Fin de consultation d'une archive : remet la base de l'année en cours.
+    Accessible sans connexion (depuis la page de connexion) : les comptes et mots
+    de passe d'une ancienne archive peuvent être différents des actuels.
+    """
+    from django.shortcuts import redirect
+    from student_management_app import archives_annees
+    if request.method != 'POST':
+        return redirect('show_login')
+    if archives_annees.mode_archive():
+        u = request.user if request.user.is_authenticated else None
+        nom = (u.email if u else 'page de connexion')
+        try:
+            archives_annees.fermer_archive(nom)
+            messages.success(request, "Retour à l'année en cours effectué. Reconnectez-vous avec votre compte habituel.")
+        except Exception as e:
+            messages.error(request, f"Retour impossible : {e}")
+    from django.contrib.auth import logout as _logout
+    _logout(request)
+    return redirect('show_login')
+
+
 def showDemoPage(request):
     return render(request,"demo.html")
 

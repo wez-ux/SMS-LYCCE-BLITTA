@@ -29,6 +29,14 @@
   <!-- /.login-logo -->
   <div class="card">
     <div class="card-body login-card-body">
+      {% if mode_archive %}
+      <div class="alert alert-warning small">
+        Consultation de l'archive « {{ mode_archive.annee }} » (lecture seule). Connectez-vous avec un compte de cette année-là.
+        <form method="post" action="{% url 'fermer_archive' %}" class="mt-2">{% csrf_token %}
+          <button type="submit" class="btn btn-sm btn-dark btn-block">Revenir à l'année en cours</button>
+        </form>
+      </div>
+      {% endif %}
       <p class="login-box-msg">Connectez-vous pour continuer</p>
 
       <form action="/doLogin" method="post" id="demo-form">

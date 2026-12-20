@@ -24,3 +24,8 @@ def alertes_admin(request):
         return {'doublons_emails': [(e, [decrire(c) for c in comptes]) for e, comptes in doublons()]}
     except DatabaseError:
         return {}
+
+
+def mode_archive(request):
+    """Bandeau « consultation d'archive » dans toutes les pages."""
+    return {'mode_archive': getattr(request, 'mode_archive', None)}

@@ -101,7 +101,8 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
-    'student_management_app.LoginCheckMiddleWare.LoginCheckMiddleWare'
+    'student_management_app.LoginCheckMiddleWare.LoginCheckMiddleWare',
+    'student_management_app.ModeArchiveMiddleware.ModeArchiveMiddleware'
 ]
 
 ROOT_URLCONF = 'student_management_system.urls'
@@ -119,6 +120,7 @@ TEMPLATES = [
                 'django.contrib.messages.context_processors.messages',
                 'student_management_app.context_processors.etablissement',
                 'student_management_app.context_processors.alertes_admin',
+                'student_management_app.context_processors.mode_archive',
             ],
         },
     },

@@ -63,3 +63,6 @@ journal_actions.jsonl
 journal.txt
 installation_id.txt
 .dernier_signal
+archives_annees/
+mode_archive.json
+derniere_version.txt
